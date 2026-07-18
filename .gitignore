@@ -99,3 +99,5 @@ __pycache__
 .claude
 # EDHREC commander matrix tool intermediates
 forge-gui/tools/build
+# Jupyter notebook intermediates
+.ipynb_checkpoints/
