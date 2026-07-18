@@ -74,6 +74,10 @@ class ForgeBridge:
             found = glob.glob(str(jar_pattern))
             # Exclude sources and javadoc jars
             found = [j for j in found if '-sources' not in j and '-javadoc' not in j]
+            # If several versions are present (stale builds after an upstream
+            # version bump), keep only the newest one per module.
+            if len(found) > 1:
+                found = [max(found, key=os.path.getmtime)]
             jars.extend(found)
 
         if len(jars) < 3:
@@ -109,9 +113,18 @@ class ForgeBridge:
             ('org/jgrapht', 'jgrapht-core', None),
             ('org/jheaps', 'jheaps', None),
             ('io/sentry', 'sentry', None),
+            # logging: tinylog since mid-2026 (logback/slf4j kept for older trees)
+            ('org/tinylog', 'tinylog-api', None),
+            ('org/tinylog', 'tinylog-impl', None),
+            ('org/tinylog', 'slf4j-tinylog', None),
             ('ch/qos/logback', 'logback-classic', None),
             ('ch/qos/logback', 'logback-core', None),
             ('org/slf4j', 'slf4j-api', None),
+            ('org/apache/commons', 'commons-math3', None),
+            ('org/apache/commons', 'commons-text', None),
+            ('com/thoughtworks/xstream', 'xstream', None),
+            ('xmlpull', 'xmlpull', None),
+            ('org/lz4', 'lz4-java', None),
             ('com/google/errorprone', 'error_prone_annotations', None),
             ('org/checkerframework', 'checker-qual', None),
             ('com/google/j2objc', 'j2objc-annotations', None),
@@ -313,7 +326,7 @@ class ForgeBridge:
                 return False
 
             def getCurrentVersion(self):
-                return "2.0.09-SNAPSHOT"
+                return "2.0.14-SNAPSHOT"
 
             def getAssetsDir(self):
                 return assets_dir

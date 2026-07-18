@@ -646,7 +646,9 @@ public class PlayerControllerBridge extends PlayerControllerAi {
         final TargetRestrictions tgt = sa.getTargetRestrictions();
         final Card hc = sa.getHostCard();
         sa.resetTargets();
-        final List<GameEntity> candidates = tgt.getAllCandidates(sa, true);
+        // NB: the boolean overload means "onlyNonCard" in current Forge — use
+        // the plain form to get every legal candidate (players AND cards).
+        final List<GameEntity> candidates = tgt.getAllCandidates(sa);
         final int min = tgt.getMinTargets(hc, sa);
         final int max = tgt.getMaxTargets(hc, sa);
         if (candidates.isEmpty()) {
@@ -715,7 +717,7 @@ public class PlayerControllerBridge extends PlayerControllerAi {
         }
         final TargetRestrictions tgt = ability.getTargetRestrictions();
         final Card hc = ability.getHostCard();
-        final List<GameEntity> candidates = tgt.getAllCandidates(ability, true);
+        final List<GameEntity> candidates = tgt.getAllCandidates(ability);
         if (filter != null) {
             candidates.removeIf(e -> !filter.test(e));
         }
@@ -1126,23 +1128,15 @@ public class PlayerControllerBridge extends PlayerControllerAi {
     }
 
     @Override
-    public CardCollectionView tuckCardsViaMulligan(final Player mulliganingPlayer, final int cardsToReturn) {
+    public CardCollectionView tuckCardsViaMulligan(final CardCollectionView hand0, final int cardsToReturn) {
         if (!channelActive() || cardsToReturn <= 0) {
-            return super.tuckCardsViaMulligan(mulliganingPlayer, cardsToReturn);
+            return super.tuckCardsViaMulligan(hand0, cardsToReturn);
         }
-        final List<Card> hand = toCards(player.getCardsIn(ZoneType.Hand));
+        final List<Card> hand = toCards(hand0);
         final List<Card> chosen = askCardsExact("choose_cards",
                 "London mulligan: choose " + cardsToReturn + " card(s) to put on the bottom of your library",
                 hand, Math.min(cardsToReturn, hand.size()), false, null);
         return new CardCollection(chosen);
-    }
-
-    @Override
-    public boolean confirmMulliganScry(final Player p) {
-        if (!channelActive()) {
-            return super.confirmMulliganScry(p);
-        }
-        return askYesNo("confirm", "Scry 1 after taking a mulligan?", null);
     }
 
     @Override
@@ -1194,13 +1188,15 @@ public class PlayerControllerBridge extends PlayerControllerAi {
     }
 
     @Override
-    public Integer announceRequirements(final SpellAbility ability, final String announce) {
-        if (!channelActive()) {
-            return super.announceRequirements(ability, announce);
+    public Integer announceRequirements(final SpellAbility ability, final int min, final int max,
+            final String announce) {
+        if (!channelActive() || max < min) {
+            return super.announceRequirements(ability, min, max, announce);
         }
+        final int hi = (max - min > 999) ? min + 999 : max; // keep the range sane for huge maxima
         return askIntInRange("choose_number",
                 "Choose " + announce + " for " + (host(ability) != null ? host(ability).getName() : "the ability"),
-                0, 99, host(ability));
+                min, hi, host(ability));
     }
 
     @Override
@@ -1314,16 +1310,17 @@ public class PlayerControllerBridge extends PlayerControllerAi {
 
     @Override
     public CardCollection chooseCardsToDiscardFrom(final Player playerDiscard, final SpellAbility sa,
-            final CardCollection validCards, final int min, final int max) {
+            final CardCollection validCards, final int min, final int max,
+            final CardCollectionView visibleToChooser) {
         if (!channelActive() || validCards.isEmpty()) {
-            return super.chooseCardsToDiscardFrom(playerDiscard, sa, validCards, min, max);
+            return super.chooseCardsToDiscardFrom(playerDiscard, sa, validCards, min, max, visibleToChooser);
         }
         return new CardCollection(askCards("choose_cards", "Choose card(s) to discard",
                 toCards(validCards), min, max, min == 0, host(sa)));
     }
 
     @Override
-    public CardCollection chooseCardsToDiscardToMaximumHandSize(final int numDiscard) {
+    public CardCollectionView chooseCardsToDiscardToMaximumHandSize(final int numDiscard) {
         if (!channelActive() || numDiscard <= 0) {
             return super.chooseCardsToDiscardToMaximumHandSize(numDiscard);
         }
@@ -1335,12 +1332,13 @@ public class PlayerControllerBridge extends PlayerControllerAi {
 
     @Override
     public CardCollectionView chooseCardsToDiscardUnlessType(final int min, final CardCollectionView hand,
-            final String param, final SpellAbility sa) {
+            final String[] unlessTypes, final SpellAbility sa) {
         if (!channelActive() || hand.isEmpty()) {
-            return super.chooseCardsToDiscardUnlessType(min, hand, param, sa);
+            return super.chooseCardsToDiscardUnlessType(min, hand, unlessTypes, sa);
         }
+        final String types = unlessTypes == null ? "?" : String.join("/", unlessTypes);
         return new CardCollection(askCards("choose_cards",
-                "Discard " + min + " card(s) (unless you discard a " + param + ")",
+                "Discard " + min + " card(s) (unless you discard a " + types + ")",
                 toCards(hand), min, hand.size(), false, host(sa)));
     }
 
@@ -1355,7 +1353,7 @@ public class PlayerControllerBridge extends PlayerControllerAi {
     }
 
     @Override
-    public CardCollection chooseCardsToRevealFromHand(final int min, final int max,
+    public CardCollectionView chooseCardsToRevealFromHand(final int min, final int max,
             final CardCollectionView valid) {
         if (!channelActive() || valid.isEmpty()) {
             return super.chooseCardsToRevealFromHand(min, max, valid);
@@ -1462,15 +1460,15 @@ public class PlayerControllerBridge extends PlayerControllerAi {
     }
 
     @Override
-    public StaticAbility chooseSingleStaticAbility(final String prompt, final List<StaticAbility> possibleStatics) {
+    public StaticAbility chooseSingleStaticAbility(final List<StaticAbility> possibleStatics) {
         if (!channelActive() || possibleStatics.size() <= 1) {
-            return super.chooseSingleStaticAbility(prompt, possibleStatics);
+            return super.chooseSingleStaticAbility(possibleStatics);
         }
         final List<Option> opts = new ArrayList<>();
         for (int i = 0; i < possibleStatics.size(); i++) {
             opts.add(new Option(i, String.valueOf(possibleStatics.get(i)), "static", -1));
         }
-        final int[] sel = askSelect("choose_spell", prompt != null ? prompt : "Choose a static ability",
+        final int[] sel = askSelect("choose_spell", "Choose a static ability to apply",
                 opts, 1, 1, false, null);
         return possibleStatics.get(sel[0]);
     }
@@ -1662,11 +1660,11 @@ public class PlayerControllerBridge extends PlayerControllerAi {
     }
 
     @Override
-    public String chooseProtectionType(final String string, final SpellAbility sa, final List<String> choices) {
+    public String chooseProtectionType(final SpellAbility sa, final List<String> choices) {
         if (!channelActive() || choices.size() <= 1) {
-            return super.chooseProtectionType(string, sa, choices);
+            return super.chooseProtectionType(sa, choices);
         }
-        final int[] sel = askSelect("choose_type", string != null ? string : "Choose protection",
+        final int[] sel = askSelect("choose_type", "Choose a protection type",
                 stringOptions(choices), 1, 1, false, host(sa));
         return choices.get(sel[0]);
     }
@@ -1818,10 +1816,9 @@ public class PlayerControllerBridge extends PlayerControllerAi {
     }
 
     @Override
-    public boolean payCostDuringRoll(final Cost cost, final SpellAbility sa,
-            final FCollectionView<Player> allPayers) {
+    public boolean payCostDuringRoll(final Cost cost, final SpellAbility sa) {
         if (!channelActive()) {
-            return super.payCostDuringRoll(cost, sa, allPayers);
+            return super.payCostDuringRoll(cost, sa);
         }
         if (!askYesNo("confirm", "Pay " + cost.toSimpleString() + " (during die roll)?", host(sa))) {
             return false;
@@ -2013,10 +2010,9 @@ public class PlayerControllerBridge extends PlayerControllerAi {
     }
 
     @Override
-    public boolean chooseFlipResult(final SpellAbility sa, final Player flipper, final boolean[] results,
-            final boolean call) {
+    public boolean chooseFlipResult(final SpellAbility sa, final Player flipper, final boolean call) {
         if (!channelActive()) {
-            return super.chooseFlipResult(sa, flipper, results, call);
+            return super.chooseFlipResult(sa, flipper, call);
         }
         return askYesNo("confirm", call ? "Call the coin flip — heads?" : "Choose the flip result — heads?",
                 host(sa));
@@ -2250,22 +2246,16 @@ public class PlayerControllerBridge extends PlayerControllerAi {
     }
 
     @Override
-    public int chooseSprocket(final Card assignee, final boolean forceDifferent) {
-        if (!channelActive()) {
-            return super.chooseSprocket(assignee, forceDifferent);
+    public int chooseSprocket(final Card assignee, final List<Integer> sprockets) {
+        if (!channelActive() || sprockets == null || sprockets.isEmpty()) {
+            return super.chooseSprocket(assignee, sprockets);
         }
         final List<Option> opts = new ArrayList<>();
-        final List<Integer> values = new ArrayList<>();
-        int i = 0;
-        for (int s = 1; s <= 3; s++) {
-            if (forceDifferent && assignee != null && assignee.getSprocket() == s) {
-                continue;
-            }
-            values.add(s);
-            opts.add(new Option(i++, "Sprocket " + s, "number", -1));
+        for (int i = 0; i < sprockets.size(); i++) {
+            opts.add(new Option(i, "Sprocket " + sprockets.get(i), "number", -1));
         }
         final int[] sel = askSelect("choose_number", "Choose a sprocket", opts, 1, 1, false, assignee);
-        return values.get(sel[0]);
+        return sprockets.get(sel[0]);
     }
 
     // =====================================================================
