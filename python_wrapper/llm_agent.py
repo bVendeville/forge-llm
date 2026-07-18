@@ -40,11 +40,33 @@ Ref = Union[int, str]
 _ACTION_RE = re.compile(r"ACTION\s*:\s*(.+)", re.IGNORECASE)
 
 
+#: Forgiving verb aliases → (canonical verb, rest override or None to keep).
+#: Pure parsing ergonomics — the model still makes every decision; these just
+#: accept the obvious human phrasings ("keep" on a mulligan, "cast X", ...).
+_ALIASES = {
+    "keep": ("yes", ""),
+    "mulligan": ("no", ""),
+    "redraw": ("no", ""),
+    "cast": ("play", None),
+    "activate": ("play", None),
+    "select": ("choose", None),
+    "pick": ("choose", None),
+    "target": ("choose", None),
+    "attack": ("pairs", None),
+    "block": ("pairs", None),
+    "skip": ("pass", ""),
+    "decline": ("pass", ""),
+    "none": ("pass", ""),
+    "auto": ("choose", "Auto"),
+}
+
+
 def parse_action(reply: str) -> Optional[Tuple[str, str]]:
     """
     Extract the last ``ACTION: <verb> <rest>`` line from a model reply.
 
     Returns ``(verb, rest)`` lower-cased verb, or ``None`` if no ACTION line.
+    Common synonyms are normalised (see ``_ALIASES``).
     """
     if not reply:
         return None
@@ -57,6 +79,11 @@ def parse_action(reply: str) -> Optional[Tuple[str, str]]:
     parts = line.split(None, 1)
     verb = parts[0].strip().lower().rstrip(":.,")
     rest = parts[1].strip() if len(parts) > 1 else ""
+    if verb in _ALIASES:
+        canonical, rest_override = _ALIASES[verb]
+        verb = canonical
+        if rest_override is not None:
+            rest = rest_override or rest
     return verb, rest
 
 
@@ -92,17 +119,29 @@ class LLMAgent:
         include_log: include recent public game-log lines in the prompt.
         oracle: include an oracle-text card reference in the prompt.
         on_exchange: optional callback ``(prompt, reply)`` for logging.
+        max_attempts: orchestrator-side stuck-guard. ``None`` (default) keeps
+            re-asking the model forever, per the no-AI contract. When set
+            (e.g. ``8`` — recommended for small local models), a decision that
+            has been rejected that many times is resolved with a deterministic
+            safe answer (pass where legal, otherwise the first listed
+            option(s)) so a grammar-looping model cannot stall the game. This
+            is the orchestrator deciding, never the built-in game AI.
     """
 
     def __init__(self, complete: Callable[[str], str], include_log: bool = True,
                  oracle: bool = True,
-                 on_exchange: Optional[Callable[[str, str], None]] = None):
+                 on_exchange: Optional[Callable[[str, str], None]] = None,
+                 max_attempts: Optional[int] = None):
         self.complete = complete
         self.include_log = include_log
         self.oracle = oracle
         self.on_exchange = on_exchange
+        self.max_attempts = max_attempts
 
     def __call__(self, game, decision: Decision) -> None:
+        if self.max_attempts is not None and decision.attempt >= self.max_attempts:
+            self._recover(game, decision)
+            return
         prompt = build_prompt(game, decision, include_log=self.include_log,
                               oracle=self.oracle)
         reply = self.complete(prompt)
@@ -118,6 +157,37 @@ class LLMAgent:
             return
         verb, rest = act
         self._dispatch(game, decision, verb, rest)
+
+    # -- stuck-guard recovery (deterministic, orchestrator-side) ---------
+
+    def _recover(self, game, d: Decision) -> None:
+        t = d.type
+        try:
+            if t == DecisionType.CHOOSE_NUMBER:
+                game.respond_number(d.min)
+                return
+            if d.options and t != DecisionType.PRIORITY and not d.is_combat:
+                blind = bool(getattr(game, "is_blind", False))
+                if t in (DecisionType.ORDER, DecisionType.SCRY, DecisionType.SURVEIL):
+                    chosen = list(d.options)
+                else:
+                    need = d.min if d.min > 0 else (0 if d.optional else 1)
+                    if need == 0:
+                        game.respond_pass()
+                        return
+                    chosen = list(d.options[:need])
+                if blind:
+                    game.respond_choice(*[o.game_id if o.game_id >= 0 else o.label
+                                          for o in chosen])
+                else:
+                    game.respond_select(*[o.index for o in chosen])
+                return
+            game.respond_pass()
+        except Exception:
+            try:
+                game.respond_pass()
+            except Exception:
+                pass
 
     # -- mapping the grammar onto the game API ---------------------------
 
