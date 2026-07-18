@@ -73,6 +73,57 @@ winner = game.play(LLMAgent(complete, on_exchange=lambda p, r: print(r)))
 stateless per decision; rejections carry the context the model needs to
 self-correct.
 
+## 2b. Local models (Gemma, Llama, Qwen, ... on your own GPU)
+
+`complete()` is the whole contract, so a local model plugs in the same way.
+Two ready-made backends live in `python_wrapper/local_llm.py`:
+
+**Ollama (recommended for Gemma-style models)** — serving, quantisation and
+GPU placement handled for you; our side is standard-library only:
+
+```bash
+# one-time, on the GPU machine
+curl -fsSL https://ollama.com/install.sh | sh
+ollama pull gemma3            # pick your tag: gemma3:12b, gemma3:27b, ...
+```
+
+```python
+from python_wrapper.local_llm import ollama_complete
+complete = ollama_complete(model="gemma3:12b")     # any tag from `ollama list`
+winner = game.play(LLMAgent(complete))
+```
+
+**HuggingFace `transformers` (in-process)** — uses your GPUs directly
+(`device_map="auto"` spreads across cards):
+
+```python
+from python_wrapper.local_llm import transformers_complete
+complete = transformers_complete("google/gemma-2-9b-it")
+# Gemma repos are licence-gated on the Hub: accept the licence on the model
+# page once + `huggingface-cli login`. Non-gated stand-ins for quick tests:
+# "Qwen/Qwen2.5-1.5B-Instruct", etc. Newest model families may need
+# `pip install -U transformers`.
+```
+
+The same `complete` works in **all three modes** — local `ForgeGame`, remote
+play (`RemoteForgeGame`), and the human-vs-LLM GUI seat — because in every
+case the agent script (and therefore the model) runs wherever you launch it,
+e.g. the workstation with the GPUs.
+
+Practical tips for small local models:
+
+- Stay in **assisted mode**; blind mode is for strong models.
+- Low temperature (≈0.2–0.4) and modest max tokens improve grammar discipline.
+- Invalid replies are safe — the engine rejects with a reason and re-asks.
+  Small models sometimes loop on the same wrong phrasing; enable the
+  orchestrator-side stuck-guard: `LLMAgent(complete, max_attempts=8)` resolves
+  a decision deterministically (pass, or the first listed option) after that
+  many rejections. Common synonyms (`keep`, `cast`, `attack`, `select`, ...)
+  are already accepted by the parser. Still cap games with
+  `play(agent, max_decisions=...)`.
+- Tight context windows: `LLMAgent(complete, include_log=False, oracle=False)`
+  shrinks the prompt substantially.
+
 ## 3. The MCP server
 
 ```bash
