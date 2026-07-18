@@ -236,7 +236,14 @@ def build_prompt(game, decision: Decision, include_log: bool = True,
     Build a complete, fair prompt for the deciding player: their legal view of
     the state, recent public events, the pending decision, and the answer
     grammar.
+
+    Remote games (:class:`~python_wrapper.remote_client.RemoteForgeGame`) carry
+    a server-built prompt; when present it is used verbatim, so agents work
+    unchanged against local and remote games.
     """
+    override = getattr(game, "prompt_override", None)
+    if override is not None:
+        return override
     state = game.get_state(viewpoint=decision.player_id)
     me = state.get_player(decision.player_id)
     name = me.name if me else f"player {decision.player_id}"

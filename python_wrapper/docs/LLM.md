@@ -80,6 +80,9 @@ self-correct.
 /home/benjamin/work/vens/llamagic_venv/bin/python -m python_wrapper.mcp_server
 ```
 
+> For playing a game hosted on **another machine** (`--transport http`, or the
+> plain HTTP protocol with `RemoteForgeGame`), see **[REMOTE.md](REMOTE.md)**.
+
 Register with Claude Code:
 
 ```bash
