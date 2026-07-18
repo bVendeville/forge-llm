@@ -69,6 +69,7 @@ print("winner:", game.winner_name)
 | **[Architecture & Design](docs/ARCHITECTURE.md)** | How it works and *why*: the Java bridge, the controller choice, threading/GIL, the decision protocol, diagrams. |
 | **[API Reference](docs/API.md)** | Every function, method, decision type, and state dataclass field. |
 | **[Playing with an LLM](docs/LLM.md)** | The prose renderer, the `LLMAgent`, and the **MCP server** (setup for Claude Code / Claude Desktop). |
+| **[Remote play](docs/REMOTE.md)** | Host a game on one machine, play it from another: MCP-over-HTTP for Claude, or the plain HTTP protocol + `RemoteForgeGame` (no JVM needed on the player machine). |
 | **[Extending](docs/EXTENDING.md)** | Decision-coverage matrix and a worked example of routing a new decision to Python. |
 | **[Troubleshooting](docs/TROUBLESHOOTING.md)** | Common errors and fixes. |
 | **[demo.ipynb](demo.ipynb)** | A runnable, 22-cell tutorial notebook. |
@@ -150,6 +151,9 @@ forge-gui/src/main/java/forge/python/    ← the Java bridge
 - [x] **LLM-ready** — prose renderer with oracle text, `LLMAgent` (any
       provider), and the **MCP server** (assisted and blind) —
       [docs/LLM.md](docs/LLM.md)
+- [x] **Remote play** — host on one machine, play from another:
+      MCP-over-HTTP and a stdlib HTTP protocol with `RemoteForgeGame`
+      (LLMAgent runs unchanged) — [docs/REMOTE.md](docs/REMOTE.md)
 
 ## License
 

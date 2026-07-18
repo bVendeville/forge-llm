@@ -246,8 +246,27 @@ def build_server():
 
 
 def main() -> None:
+    import argparse
+    ap = argparse.ArgumentParser(
+        description="Forge MTG MCP server (stdio for local clients, "
+                    "http for remote play).")
+    ap.add_argument("--transport", choices=("stdio", "http"), default="stdio",
+                    help="stdio (default) or http (streamable-http, remote play)")
+    ap.add_argument("--host", default="127.0.0.1",
+                    help="bind address for http (use 0.0.0.0 to accept remote "
+                         "connections — prefer an SSH tunnel; MCP has no auth)")
+    ap.add_argument("--port", type=int, default=8735, help="port for http")
+    args = ap.parse_args()
+
     server = build_server()
-    server.run()  # stdio transport
+    if args.transport == "http":
+        server.settings.host = args.host
+        server.settings.port = args.port
+        print(f"forge-mtg MCP server on http://{args.host}:{args.port}/mcp",
+              file=sys.stderr)
+        server.run(transport="streamable-http")
+    else:
+        server.run()  # stdio
 
 
 if __name__ == "__main__":
