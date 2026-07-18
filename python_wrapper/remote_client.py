@@ -114,6 +114,31 @@ class RemoteForgeGame:
         """Re-fetch the current decision (e.g. after reconnecting)."""
         return self._refresh(self._request("GET", "/decision"))
 
+    def wait_until_ready(self, timeout: float = 600.0,
+                         poll_every: float = 2.0) -> 'RemoteForgeGame':
+        """
+        Keep retrying :meth:`refresh` until a decision (or a finished game) is
+        available. Use with the GUI seat server, where the game starts when the
+        human clicks Start in the lobby — connect first, then wait here.
+        """
+        import time
+        deadline = time.time() + timeout
+        while True:
+            try:
+                self.refresh()
+                if self._decision is not None or self._over:
+                    return self
+            except RemoteGameError as e:
+                if "unauthorized" in str(e):
+                    raise
+            except OSError:
+                pass  # server not up yet / connection refused
+            if time.time() > deadline:
+                raise RemoteGameError(
+                    f"no game became available within {timeout:.0f}s — is the "
+                    "host running and a match started?")
+            time.sleep(poll_every)
+
     # -- observation -----------------------------------------------------
 
     @property

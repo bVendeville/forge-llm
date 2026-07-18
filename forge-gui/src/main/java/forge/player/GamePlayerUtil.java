@@ -67,6 +67,15 @@ public final class GamePlayerUtil {
         return createAiPlayer(name, avatarIndex, sleeveIndex, options, "");
     }
     public static LobbyPlayer createAiPlayer(final String name, final int avatarIndex, final int sleeveIndex, final Set<AIOption> options, final String profileOverride) {
+        // Remote LLM seat: with -Dllm.port set, AI opponents are instead played
+        // by a remote orchestrator through forge.python.RemoteSeat (falls back
+        // to the normal AI if the seat server cannot start).
+        if (forge.python.RemoteSeat.isEnabled()) {
+            final LobbyPlayer remote = forge.python.RemoteSeat.createLobbyPlayer(name);
+            if (remote != null) {
+                return remote;
+            }
+        }
         final LobbyPlayerAi player = new LobbyPlayerAi(name, options);
 
         // TODO: implement specific AI profiles for quest mode.
