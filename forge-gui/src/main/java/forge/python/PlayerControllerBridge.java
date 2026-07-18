@@ -117,7 +117,10 @@ public class PlayerControllerBridge extends PlayerControllerAi {
 
     boolean costChannelActive() { return channelActive(); }
 
-    private DecisionResponse ask(DecisionRequest req) { return channel.ask(req); }
+    private DecisionResponse ask(DecisionRequest req) { return channel.ask(req, this); }
+
+    /** The seat this controller plays (for out-of-process consumers). */
+    public Player getSeatPlayer() { return player; }
 
     // =====================================================================
     // Validated ask framework: reject -> reason -> re-ask (never the AI)

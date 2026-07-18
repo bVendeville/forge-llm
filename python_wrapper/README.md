@@ -70,6 +70,7 @@ print("winner:", game.winner_name)
 | **[API Reference](docs/API.md)** | Every function, method, decision type, and state dataclass field. |
 | **[Playing with an LLM](docs/LLM.md)** | The prose renderer, the `LLMAgent`, and the **MCP server** (setup for Claude Code / Claude Desktop). |
 | **[Remote play](docs/REMOTE.md)** | Host a game on one machine, play it from another: MCP-over-HTTP for Claude, or the plain HTTP protocol + `RemoteForgeGame` (no JVM needed on the player machine). |
+| **[Human vs LLM](docs/HUMAN_VS_LLM.md)** | **You on the real desktop client, the LLM as your opponent**: launch the GUI with `-Dllm.port=...` and the "AI" seat is served to a remote `LLMAgent`. |
 | **[Extending](docs/EXTENDING.md)** | Decision-coverage matrix and a worked example of routing a new decision to Python. |
 | **[Troubleshooting](docs/TROUBLESHOOTING.md)** | Common errors and fixes. |
 | **[demo.ipynb](demo.ipynb)** | A runnable, 22-cell tutorial notebook. |
@@ -154,6 +155,9 @@ forge-gui/src/main/java/forge/python/    ← the Java bridge
 - [x] **Remote play** — host on one machine, play from another:
       MCP-over-HTTP and a stdlib HTTP protocol with `RemoteForgeGame`
       (LLMAgent runs unchanged) — [docs/REMOTE.md](docs/REMOTE.md)
+- [x] **Human vs LLM on the real client** — desktop GUI with
+      `-Dllm.port=...`: the lobby's AI seat is played by a remote LLM —
+      [docs/HUMAN_VS_LLM.md](docs/HUMAN_VS_LLM.md)
 
 ## License
 

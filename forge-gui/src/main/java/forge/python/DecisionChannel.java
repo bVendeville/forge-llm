@@ -25,6 +25,7 @@ public class DecisionChannel {
 
     private volatile boolean gameOver = false;
     private volatile DecisionRequest pending = null;
+    private volatile Object asker = null;
 
     // ---- Game-thread side -------------------------------------------------
 
@@ -33,7 +34,19 @@ public class DecisionChannel {
      * the Python side submits a response.
      */
     public DecisionResponse ask(DecisionRequest request) {
+        return ask(request, null);
+    }
+
+    /**
+     * As {@link #ask(DecisionRequest)}, also recording which controller is
+     * asking so out-of-process consumers (the remote seat server) can reach
+     * the game and the deciding player for rendering.
+     */
+    public DecisionResponse ask(DecisionRequest request, Object asker0) {
         try {
+            if (asker0 != null) {
+                asker = asker0;
+            }
             pending = request;
             requests.put(request);
             DecisionResponse r = responses.take();
@@ -45,6 +58,9 @@ public class DecisionChannel {
             return DecisionResponse.pass();
         }
     }
+
+    /** The controller that most recently asked (or null). */
+    public Object getAsker() { return asker; }
 
     /** Marks the game as finished and wakes up any waiting consumer. */
     public void markGameOver() {
@@ -72,6 +88,11 @@ public class DecisionChannel {
     /** Supplies the answer for the currently pending decision. */
     public void submit(DecisionResponse response) throws InterruptedException {
         responses.put(response == null ? DecisionResponse.pass() : response);
+    }
+
+    /** Bounded wait for the next request ({@code null} on timeout). */
+    public DecisionRequest poll(long millis) throws InterruptedException {
+        return requests.poll(millis, TimeUnit.MILLISECONDS);
     }
 
     public boolean isGameOver() { return gameOver; }
