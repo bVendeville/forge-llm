@@ -82,6 +82,56 @@ def ollama_complete(model: str = "gemma3",
     return complete
 
 
+def openai_compat_complete(base_url: str = "http://localhost:8000/v1",
+                           model: str = "",
+                           api_key: Optional[str] = None,
+                           temperature: float = 0.3,
+                           max_tokens: int = 200,
+                           system: Optional[str] = SYSTEM_PROMPT,
+                           timeout: float = 300.0) -> Callable[[str], str]:
+    """
+    A ``complete()`` for any **OpenAI-compatible** chat endpoint — which is how
+    **vLLM** serves models, and also covers LM Studio, llama.cpp's server,
+    TGI's compat mode, OpenRouter, etc. Standard library only.
+
+    vLLM setup (use a SEPARATE venv — vLLM pins its own torch build)::
+
+        python -m venv ~/vllm_venv && ~/vllm_venv/bin/pip install vllm
+        ~/vllm_venv/bin/vllm serve google/gemma-2-9b-it \\
+            --tensor-parallel-size 2        # split across two GPUs
+
+    then::
+
+        complete = openai_compat_complete(model="google/gemma-2-9b-it")
+
+    ``model`` must match the served model name (vLLM: the model id you passed
+    to ``vllm serve``; LM Studio/llama.cpp often accept anything). ``api_key``
+    is optional for local servers.
+    """
+    import json
+    import urllib.request
+
+    def complete(prompt: str) -> str:
+        messages = ([{"role": "system", "content": system}] if system else []) \
+            + [{"role": "user", "content": prompt}]
+        body = {
+            "model": model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+        }
+        req = urllib.request.Request(
+            base_url.rstrip("/") + "/chat/completions",
+            data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json",
+                     **({"Authorization": f"Bearer {api_key}"} if api_key else {})})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode())
+        return (data.get("choices") or [{}])[0].get("message", {}).get("content", "")
+
+    return complete
+
+
 def transformers_complete(model_id: str,
                           max_new_tokens: int = 200,
                           temperature: float = 0.3,

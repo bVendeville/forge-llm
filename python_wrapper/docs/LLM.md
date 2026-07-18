@@ -105,6 +105,31 @@ complete = transformers_complete("google/gemma-2-9b-it")
 # `pip install -U transformers`.
 ```
 
+**vLLM (or any OpenAI-compatible server: LM Studio, llama.cpp-server, ...)** —
+the high-throughput option; vLLM speaks the OpenAI chat API, so one adapter
+covers the whole family:
+
+```bash
+# vLLM pins its own torch build — use a SEPARATE venv, not your ML venv
+python -m venv ~/vllm_venv && ~/vllm_venv/bin/pip install vllm
+~/vllm_venv/bin/vllm serve google/gemma-2-9b-it --tensor-parallel-size 2
+#                                               ^ split the model across two GPUs
+```
+
+```python
+from python_wrapper.local_llm import openai_compat_complete
+complete = openai_compat_complete(model="google/gemma-2-9b-it")
+# base_url defaults to http://localhost:8000/v1; api_key optional for local
+```
+
+**Which backend when?**
+
+| Backend | Pick it for |
+|---|---|
+| Ollama | easiest setup; single interactive games (your human-vs-LLM match) |
+| `transformers` in-process | no extra server, uses the venv you already have |
+| vLLM (OpenAI-compat) | throughput: many concurrent games (evals, tournaments), continuous batching, tensor-parallel across GPUs for bigger models |
+
 The same `complete` works in **all three modes** — local `ForgeGame`, remote
 play (`RemoteForgeGame`), and the human-vs-LLM GUI seat — because in every
 case the agent script (and therefore the model) runs wherever you launch it,
