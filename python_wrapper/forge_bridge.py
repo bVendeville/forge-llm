@@ -315,6 +315,14 @@ class ForgeBridge:
         # Assets directory (forge-gui/res)
         assets_dir = str(forge_root / 'forge-gui' / '') + os.sep
 
+        # Report the version of the forge-gui jar actually on the classpath
+        # (e.g. "2.0.17-SNAPSHOT") instead of a hard-coded one that goes stale.
+        forge_version = "unknown"
+        for jar in cls.find_forge_jars():
+            name = os.path.basename(jar)
+            if name.startswith('forge-gui-') and name.endswith('.jar'):
+                forge_version = name[len('forge-gui-'):-len('.jar')]
+
         # Create a headless IGuiBase implementation
         class HeadlessGuiBase:
             """Minimal IGuiBase implementation for headless card database access."""
@@ -326,7 +334,7 @@ class ForgeBridge:
                 return False
 
             def getCurrentVersion(self):
-                return "2.0.14-SNAPSHOT"
+                return forge_version
 
             def getAssetsDir(self):
                 return assets_dir

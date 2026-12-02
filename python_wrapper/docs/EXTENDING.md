@@ -37,11 +37,16 @@ Python can't satisfy falls back to the AI so the game stays legal.
 | Library ordering | `scry` / `surveil` / `order` / `confirm` | `arrangeForScry`, `arrangeForSurveil`, `willPutCardOnTop`, `orderMoveToZoneList`, `orderCosts`, `chooseOptionalCosts` |
 | Triggers | `target` / `order` / `confirm` | `playTrigger` (ETB-style trigger **targeting**), `orderAndPlaySimultaneousSa` (stack ordering of simultaneous triggers), `confirmTrigger`, `playSaFromPlayEffect` (cascade-style "you may cast") |
 | Mana | `pay_mana` | `payManaCost` + the mana cost part — only in `set_mana_mode("ask")`; Auto otherwise |
-| Exotic | various | convoke/improvise (`chooseCardsForConvokeOrImprovise` — you pick the cards, shard mapping is mechanical), `payCostToPreventEffect`, `payCostDuringRoll`, `payCombatCost`, `confirmPayment`, `divideShield` (`divide_shield`), `specifyManaCombo` (`mana_combo`), assist (`helpPayForAssistSpell`, `choosePlayerToAssistPayment`), contraptions (`chooseContraptionsToCrank`, `chooseSector`, `chooseSprocket`), planar dice (`choosePDRollToIgnore`, `chooseRollToSwap`), `chooseNewTargetsFor`, `chooseCardsForEffectMultiple`, `orderBlocker`, `chooseCardsToDiscardUnlessType`, card naming by text (`chooseCardName`/`chooseSingleCardFace` with predicate — validated against the card database), `confirmBidAction` |
+| Exotic | various | convoke/improvise (`chooseCardsForConvokeOrImprovise` — you pick the cards, shard mapping is mechanical), `payCostToPreventEffect`, `payCostDuringRoll`, `payCombatCost`, `confirmPayment`, `divideShield` (`divide_shield`), `specifyManaCombo` (`mana_combo`), assist (`helpPayForAssistSpell`, `choosePlayerToAssistPayment`), contraptions (`chooseContraptionsToCrank`, `chooseSector`, `chooseSprocket`), planar dice (`choosePDRollToIgnore`, `chooseRollToSwap`), `chooseNewTargetsFor`, `chooseCardsForEffectMultiple`, `orderBlocker`, `chooseCardsToDiscardUnlessType`, card naming by text (`chooseCardName`/`chooseSingleCardFace` with predicate — validated against the card database), `confirmBidAction`, stickers (`chooseSticker` and `chooseStickerNamePosition` as `choose_type`, `chooseCardToKeepStickers` as `choose_entity`) |
 | Misc | `confirm` / `choose_pile` / `vote` / `choose_starting_player` | `confirmAction`, `confirmReplacementEffect`, `confirmStaticApplication`, `chooseBinary`, `chooseFlipResult`, `chooseCardsPile`, `vote`, `chooseStartingPlayer`, dice (`chooseRollToIgnore`, `chooseRollToModify`, `chooseDiceToReroll`, `chooseRollSwapValue`) |
 
 \* `announceRequirements` is routed and fires for effects that call it (e.g.
 "choose a number", bid life).
+
+`chooseCardsToDiscardFrom` (Thoughtseize, Duress, ...) receives the hand the
+effect revealed as a `DelayedReveal`; its cards are named in the prompt
+(`revealed: ...`), including those that cannot be picked. `sideboardsByItself`
+is pinned to `false`, so the Forge AI never sideboards for an LLM seat.
 
 ### No AI fallback — reject / re-ask
 

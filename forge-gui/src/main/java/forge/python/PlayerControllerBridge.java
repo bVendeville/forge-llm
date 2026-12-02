@@ -34,6 +34,7 @@ import forge.game.ability.effects.RollDiceEffect;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
+import forge.game.card.CardView;
 import forge.game.card.CardState;
 import forge.game.card.CounterType;
 import forge.game.combat.Combat;
@@ -48,6 +49,7 @@ import forge.game.mana.Mana;
 import forge.game.mana.ManaConversionMatrix;
 import forge.game.mana.ManaCostBeingPaid;
 import forge.game.player.DelayedReveal;
+import forge.game.card.sticker.Sticker;
 import forge.game.player.Player;
 import forge.game.player.PlayerActionConfirmMode;
 import forge.game.replacement.ReplacementEffect;
@@ -1311,12 +1313,75 @@ public class PlayerControllerBridge extends PlayerControllerAi {
     @Override
     public CardCollection chooseCardsToDiscardFrom(final Player playerDiscard, final SpellAbility sa,
             final CardCollection validCards, final int min, final int max,
-            final CardCollectionView visibleToChooser) {
+            final DelayedReveal delayedReveal) {
         if (!channelActive() || validCards.isEmpty()) {
-            return super.chooseCardsToDiscardFrom(playerDiscard, sa, validCards, min, max, visibleToChooser);
+            return super.chooseCardsToDiscardFrom(playerDiscard, sa, validCards, min, max, delayedReveal);
         }
-        return new CardCollection(askCards("choose_cards", "Choose card(s) to discard",
+        // Since upstream #12096 the chooser is left out of the effect's reveal (Thoughtseize, Duress, ...)
+        // and gets the revealed cards here instead, so name them in the prompt: it is information the
+        // chooser legitimately sees, including the cards that cannot be picked.
+        String prompt = "Choose card(s) to discard";
+        if (delayedReveal != null && !delayedReveal.getCards().isEmpty()) {
+            final List<String> names = new ArrayList<>();
+            for (final CardView cv : delayedReveal.getCards()) {
+                names.add(cv.getName() + " (" + cv.getId() + ")");
+            }
+            prompt += " (revealed: " + String.join(", ", names) + ")";
+        }
+        return new CardCollection(askCards("choose_cards", prompt,
                 toCards(validCards), min, max, min == 0, host(sa)));
+    }
+
+    // ---- stickers (Unfinity; new PlayerController methods in upstream late 2026) ----------
+
+    @Override
+    public Sticker chooseSticker(final List<Sticker> options, final Card target, final SpellAbility sa,
+            final boolean isOptional) {
+        if (!channelActive() || options == null || options.isEmpty()) {
+            return super.chooseSticker(options, target, sa, isOptional);
+        }
+        final List<String> labels = new ArrayList<>();
+        for (final Sticker s : options) {
+            labels.add(s.getTickets() == 0 ? s.getDescription()
+                    : s.getTickets() + " ticket(s) - " + s.getDescription());
+        }
+        final int[] sel = askSelect("choose_type", "Choose a sticker to put on " + target,
+                stringOptions(labels), isOptional ? 0 : 1, 1, isOptional, host(sa));
+        return sel.length == 0 ? null : options.get(sel[0]);
+    }
+
+    @Override
+    public int chooseStickerNamePosition(final Sticker sticker, final Card target) {
+        // CR 123.6a: a name sticker goes in a blank, or anywhere between the words of the name
+        if (!channelActive() || target.getName() == null || target.getName().isBlank()
+                || target.stickerWouldFillBlank()) {
+            return super.chooseStickerNamePosition(sticker, target);
+        }
+        final int words = target.getName().split(" ").length;
+        final List<String> names = new ArrayList<>();
+        for (int at = 0; at <= words; at++) {
+            names.add(Card.addStickerWord(target.getName(), sticker.getWord(), at));
+        }
+        final int[] sel = askSelect("choose_type", "Where does the sticker word \"" + sticker.getWord()
+                + "\" go in the name of " + target + "?", stringOptions(names), 1, 1, false, target);
+        return sel[0];
+    }
+
+    @Override
+    public Card chooseCardToKeepStickers(final CardCollectionView options) {
+        if (!channelActive() || options == null || options.isEmpty()) {
+            return super.chooseCardToKeepStickers(options);
+        }
+        final List<Card> list = toCards(options);
+        final int[] sel = askSelect("choose_entity", "Choose the permanent that keeps its stickers",
+                cardOptions(list), 1, 1, false, null);
+        return list.get(sel[0]);
+    }
+
+    /** The LLM seat never sideboards with the AI's opponent-deck reading (upstream late 2026). */
+    @Override
+    public boolean sideboardsByItself() {
+        return false;
     }
 
     @Override
