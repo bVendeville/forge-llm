@@ -1,6 +1,5 @@
 package forge.python;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
