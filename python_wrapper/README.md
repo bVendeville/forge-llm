@@ -10,11 +10,15 @@ combat, and ~30,000 real cards — while **your code makes every decision**: wha
 to play, what to target, who attacks and blocks, mulligans, and so on.
 
 The end goal is to let **LLMs play Magic** through an interface such as an MCP
-server. This wrapper is the foundation that makes that possible. *(The MCP layer
-itself is the next step and isn't included yet.)*
+server. This wrapper is the foundation, and the LLM layers are built on it: an
+LLM agent and a fair prompt renderer ([docs/LLM.md](docs/LLM.md)), an MCP server
+(`python -m python_wrapper.mcp_server`), remote play over HTTP
+([docs/REMOTE.md](docs/REMOTE.md)) and human-vs-LLM games in the desktop client
+([docs/HUMAN_VS_LLM.md](docs/HUMAN_VS_LLM.md)).
 
 **Status:** ✅ full games end-to-end · ✅ Python-vs-Python, Python-vs-AI, AI-vs-AI
-· ✅ state observation · ⏳ MCP server (next)
+· ✅ state observation · ✅ LLM agent · ✅ MCP server · ✅ remote play
+· ✅ human vs LLM in the desktop client
 
 ```python
 from python_wrapper import boot, ForgeGame, DeckBuilder
