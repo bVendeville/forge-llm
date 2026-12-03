@@ -71,10 +71,15 @@ def _render_now(prefix: str = "") -> str:
         err = g.get_error()
         out = ["=== GAME OVER ===",
                f"Winner: {g.winner_name or 'draw'}"]
+        if hasattr(g, "solved"):                      # puzzle game
+            out.append(f"Puzzle solved: {'yes' if g.solved else 'no'}")
         if err:
             out.append(f"(game thread error: {err})")
         return (prefix + "\n\n" if prefix else "") + "\n".join(out)
     body = build_prompt(g, d, include_log=True)
+    brief = getattr(g, "briefing", "")               # puzzle statement, if any
+    if brief:
+        body = brief + "\n\n" + body
     return (prefix + "\n\n" if prefix else "") + body
 
 
@@ -102,6 +107,41 @@ def core_new_game(deck: str, opponent_deck: str, opponent: str = "ai",
     _NAMES = (your_name, opponent_name)
     mode = ("blind" if blind else "assisted") + f", mana={mana_mode}, vs {opponent}"
     return _render_now(f"New game started ({mode}).")
+
+
+def core_list_puzzles(preset: str = "win-this-turn", difficulty: str = "",
+                      limit: int = 50, offset: int = 0) -> str:
+    """List Forge's bundled puzzles (fixed positions, no randomness). preset:
+    'win-this-turn' (default), 'win' or 'all'. difficulty: optional, e.g.
+    'Common' or 'Rare'. Returns one line per puzzle: id, difficulty, name."""
+    from .puzzles import list_puzzles
+    pz = list_puzzles(preset=preset, difficulty=difficulty or None)
+    page = pz[offset:offset + limit]
+    lines = [f"{len(pz)} puzzles (showing {offset}..{offset + len(page) - 1}):"]
+    lines += [f"{p.id} | {p.difficulty or '?'} | {p.name}" for p in page]
+    return "\n".join(lines)
+
+
+def core_new_puzzle(puzzle_id: str, blind: bool = False,
+                    mana_mode: str = "auto") -> str:
+    """Start one of Forge's puzzles (see list_puzzles) with you as the
+    solver against the Forge AI. The goal and turn limit are shown with every
+    decision; the engine declares you the winner when the goal is met and you
+    lose when the turn limit runs out. blind/mana_mode as in new_game."""
+    global _GAME, _NAMES
+    from .forge_bridge import boot
+    from .puzzles import PuzzleGame, get_puzzle
+    boot()
+    g = PuzzleGame().start_puzzle(get_puzzle(puzzle_id.strip()),
+                                  solver_name="LLM", opponent_name="Opponent")
+    if mana_mode == "ask":
+        g.set_mana_mode("ask")
+    if blind:
+        g.set_blind_mode(True)
+    _GAME = g
+    _NAMES = ("LLM", "Opponent")
+    mode = ("blind" if blind else "assisted") + f", mana={mana_mode}"
+    return _render_now(f"Puzzle {g.puzzle.id} started ({mode}).")
 
 
 def _answered() -> str:
@@ -225,7 +265,8 @@ def build_server():
         "forge-mtg",
         instructions=(
             "Play full games of Magic: The Gathering, refereed by the Forge "
-            "rules engine. Start with new_game, then loop: read the decision "
+            "rules engine. Start with new_game (or new_puzzle for a fixed "
+            "'win this turn' position from list_puzzles), then loop: read the decision "
             "(returned by every tool) and answer with play_card / "
             "choose_options / assign_pairs / answer_number / answer_yes_no / "
             "answer_text / pass_or_decline. Invalid answers are rejected with "
@@ -233,6 +274,8 @@ def build_server():
             "what your player may legally see."),
     )
     mcp.tool(name="new_game")(core_new_game)
+    mcp.tool(name="list_puzzles")(core_list_puzzles)
+    mcp.tool(name="new_puzzle")(core_new_puzzle)
     mcp.tool(name="get_decision")(core_get_decision)
     mcp.tool(name="play_card")(core_play_card)
     mcp.tool(name="choose_options")(core_choose_options)

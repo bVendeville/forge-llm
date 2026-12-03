@@ -326,6 +326,15 @@ public final class RemoteSeat {
         RefMismatch(final String msg) { super(msg); }
     }
 
+    private static boolean noIds(final List<Option> options) {
+        for (final Option o : options) {
+            if (o.getGameId() >= 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static int[] matchRefs(final Object[] refs, final List<Option> options,
             final String what, final Set<Integer> usedShared) {
         final Set<Integer> used = usedShared != null ? usedShared : new HashSet<>();
@@ -338,6 +347,15 @@ public final class RemoteSeat {
                 for (final Option o : options) {
                     if (o.getGameId() == id) {
                         matches.add(o);
+                    }
+                }
+                if (matches.isEmpty() && !options.isEmpty() && noIds(options)) {
+                    // options without ids (colours, modes, piles...): a number
+                    // can only mean the listed option number (as game_interface.py)
+                    for (final Option o : options) {
+                        if (o.getIndex() == id) {
+                            matches.add(o);
+                        }
                     }
                 }
                 if (matches.isEmpty()) {

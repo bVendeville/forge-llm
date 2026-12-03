@@ -128,6 +128,17 @@ public class PlayerControllerBridge extends PlayerControllerAi {
      *  the remaining cost is auto-completed. Default false (= "auto"). */
     public void setManaAsk(boolean v) { this.manaAsk = v; }
 
+    /** Puzzle mode: marks this seat as the puzzle's solver. Forge's puzzle code
+     *  finds the solver via {@link #isGuiPlayer()} (to own the "Puzzle Goal"
+     *  effect that enforces the win condition / turn limit). Nothing else in
+     *  the engine reads isGuiPlayer, so the flag has no other effect. */
+    private boolean puzzleSolver = false;
+
+    public void setPuzzleSolver(boolean v) { this.puzzleSolver = v; }
+
+    @Override
+    public boolean isGuiPlayer() { return puzzleSolver || super.isGuiPlayer(); }
+
     private boolean channelActive() { return channel != null && !channel.isGameOver(); }
 
     boolean costChannelActive() { return channelActive(); }

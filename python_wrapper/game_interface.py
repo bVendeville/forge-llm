@@ -463,6 +463,11 @@ class ForgeGame:
                 return None, f"invalid reference {ref!r}: use a card/player id or a name"
             if isinstance(ref, int):
                 matches = [o for o in options if o.game_id == ref]
+                if (not matches and not self._blind and options
+                        and all(o.game_id < 0 for o in options)):
+                    # options without ids (colours, modes, piles...): a number
+                    # can only mean the listed option number
+                    matches = [o for o in options if o.index == ref]
                 if not matches:
                     return None, (f"no {what} with id {ref} is available for this "
                                   "decision")
