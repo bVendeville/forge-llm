@@ -1,0 +1,108 @@
+# Forge AI vs Forge AI baseline for the LLM evaluation harness
+# (python_wrapper/docs/EVAL.md). Long round robins run here instead of on a
+# workstation. Trigger: push a change to eval_runs/request.json (on any branch),
+# or run it by hand once this file is on the default branch.
+#
+# request.json lists rotations with a seed count and a number of shards; each
+# shard is one job playing a contiguous block of seeds. A final job merges the
+# shards per rotation, summarises them, and uploads one artifact
+# "ai-baseline-results" with the merged JSONL files and SUMMARY.md.
+
+name: Eval AI baseline
+
+on:
+  push:
+    paths: ['eval_runs/request.json']
+  workflow_dispatch:
+
+concurrency:
+  group: eval-baseline-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        name: Expand request.json into shards
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import json
+          req = json.load(open("eval_runs/request.json"))
+          first = int(req.get("first_seed", 1))
+          shards = []
+          for rot, spec in req["rotations"].items():
+              n, k = int(spec["seeds"]), max(1, int(spec.get("shards", 1)))
+              base, extra = divmod(n, k)
+              s = first
+              for i in range(k):
+                  cnt = base + (1 if i < extra else 0)
+                  if cnt:
+                      shards.append({"rotation": rot, "first_seed": s, "seeds": cnt, "shard": i})
+                  s += cnt
+          print("matrix=" + json.dumps({"include": shards}))
+          EOF
+
+  play:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: ${{ matrix.rotation }} seeds ${{ matrix.first_seed }}+${{ matrix.seeds }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Build Forge (forge-gui and its modules)
+        run: mvn -B -q -pl forge-gui -am install -DskipTests -Dcheckstyle.skip=true
+      - name: Install JPype
+        run: pip install jpype1
+      - name: Play Forge AI vs Forge AI
+        run: |
+          python -m python_wrapper.eval.ai_baseline \
+            --rotation "${{ matrix.rotation }}" \
+            --first-seed "${{ matrix.first_seed }}" --seeds "${{ matrix.seeds }}" \
+            --workers "$(nproc)" --time-limit 300 \
+            --out "shard/${{ matrix.rotation }}-${{ matrix.shard }}.jsonl" \
+            2>&1 | grep -E '^ |games to play|Error|Exception' || true
+          test -s "shard/${{ matrix.rotation }}-${{ matrix.shard }}.jsonl"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shard-${{ matrix.rotation }}-${{ matrix.shard }}
+          path: shard/
+
+  merge:
+    needs: play
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: shard-*
+          path: shards
+          merge-multiple: true
+      - name: Merge and summarise
+        run: |
+          mkdir -p results
+          for f in shards/*.jsonl; do
+            rot=$(basename "$f" .jsonl); rot=${rot%-*}
+            cat "$f" >> "results/ai_baseline_${rot}.jsonl"
+          done
+          python3 -m python_wrapper.eval.summarize results/*.jsonl > results/SUMMARY.md
+          cat results/SUMMARY.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ai-baseline-results
+          path: results/
