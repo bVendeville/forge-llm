@@ -209,7 +209,9 @@ class ForgeBridge:
             cls._import_java_classes()
             return
 
-        # Find Java 17+
+        # Find Java 17+: an explicit argument, then $JAVA_HOME, then common paths
+        if java_home is None and os.environ.get('JAVA_HOME') and os.path.exists(os.environ['JAVA_HOME']):
+            java_home = os.environ['JAVA_HOME']
         if java_home is None:
             java_homes = [
                 '/usr/lib/jvm/java-17-openjdk-amd64',

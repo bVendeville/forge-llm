@@ -64,6 +64,11 @@ card = ForgeBridge.get_card("Lightning Bolt")
 print(card.getRules().getType(), card.getRules().getManaCost())   # Instant  R
 ```
 
+### `load_deck(path) -> Deck`
+Load a Forge `.dck` file, for example one of the precons in
+`forge-gui/res/quest/precons/`, as a Forge `Deck`. Raises `FileNotFoundError`
+if the file does not exist.
+
 ---
 
 ## `DeckBuilder`
@@ -101,7 +106,7 @@ The driver. A game progresses as a sequence of decisions: you read
 #### `ForgeGame(auto_boot=True)`
 Construct. With `auto_boot=True`, ensures the JVM and card database are ready.
 
-#### `.create_game(deck1, deck2, player1_name="Player 1", player2_name="Player 2", starting_life=20, python_controls=(True, True), game_type="Constructed") -> self`
+#### `.create_game(deck1, deck2, player1_name="Player 1", player2_name="Player 2", starting_life=20, python_controls=(True, True), game_type="Constructed", seed=None, starting_seat=None) -> self`
 Build and start a two-player game, then fetch the first decision.
 
 | Param | Type | Notes |
@@ -111,6 +116,8 @@ Build and start a two-player game, then fetch the first decision.
 | `starting_life` | `int` | Both players. |
 | `python_controls` | `(bool, bool)` | Per seat: `True` = driven from Python, `False` = Forge AI. `(True, False)` = you vs AI. |
 | `game_type` | `str` | A Forge `GameType`, e.g. `"Constructed"`, `"Commander"`. |
+| `seed` | `int \| None` | Reproducible deal. Each seat's library is shuffled, at game start and at every later shuffle, from its own generator seeded by `(seed, seat)`; the game thread's shared random stream is seeded too. Same decks, same seats and same seed give the same opening hands whoever pilots each seat. `None` = unseeded. See [EVAL.md](EVAL.md). |
+| `starting_seat` | `int \| None` | `0` or `1` forces who takes the first turn, skipping the coin flip and the play/draw choice. `None` = normal procedure (the choice is then a decision like any other). |
 
 ### Decision flow
 
@@ -410,6 +417,10 @@ Match           getMatch();
 DecisionChannel getChannel();
 Throwable       getError();              // game-thread exception, or null
 void            setAutoPassWhenNoPlays(boolean v);  // default true
+void            setSeed(long seed);      // before start(): reproducible per-seat deals
+void            setStartingSeat(int s);  // before start(): 0 or 1 plays first, -1 = normal
+void            abortAsDraw();           // stop a runaway game, recorded as a draw
+boolean         wasAborted();
 ```
 
 ### `DecisionChannel`
