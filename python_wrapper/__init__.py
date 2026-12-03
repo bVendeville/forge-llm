@@ -22,7 +22,7 @@ Quick start::
 """
 
 from .forge_bridge import ForgeBridge, init_forge, boot
-from .game_interface import ForgeGame, DeckBuilder
+from .game_interface import ForgeGame, DeckBuilder, load_deck
 from .game_state import GameState, PlayerState, CardState, ZoneState, Phase, Zone
 from .decisions import Decision, DecisionOption, DecisionType
 from .actions import Action
@@ -37,6 +37,7 @@ __all__ = [
     "ForgeBridge",
     "ForgeGame",
     "DeckBuilder",
+    "load_deck",
     "GameState",
     "PlayerState",
     "CardState",

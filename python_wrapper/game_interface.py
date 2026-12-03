@@ -105,6 +105,20 @@ class DeckBuilder:
         return f"DeckBuilder('{self.name}', {total} cards)"
 
 
+def load_deck(path) -> Any:
+    """Load a Forge ``.dck`` file (for example one of the precons shipped in
+    ``forge-gui/res/quest/precons/``) as a Forge ``Deck``."""
+    from java.io import File
+    from forge.deck.io import DeckSerializer
+    f = File(str(path))
+    if not f.isFile():
+        raise FileNotFoundError(str(path))
+    deck = DeckSerializer.fromFile(f)
+    if deck is None:
+        raise ValueError(f"Forge could not read deck file {path}")
+    return deck
+
+
 class ForgeGame:
     """
     A real Forge game driven decision-by-decision from Python.
@@ -139,7 +153,9 @@ class ForgeGame:
                     player2_name: str = "Player 2",
                     starting_life: int = 20,
                     python_controls: Tuple[bool, bool] = (True, True),
-                    game_type: str = "Constructed") -> 'ForgeGame':
+                    game_type: str = "Constructed",
+                    seed: Optional[int] = None,
+                    starting_seat: Optional[int] = None) -> 'ForgeGame':
         """
         Build and start a two-player game.
 
@@ -151,6 +167,16 @@ class ForgeGame:
                 to ``False`` is played by the built-in Forge AI -- e.g.
                 ``(True, False)`` for "you vs the AI".
             game_type: Forge game type (e.g. "Constructed", "Commander").
+            seed: Make the deal reproducible. Each seat's library is shuffled
+                (at game start and at every later shuffle) from its own
+                generator seeded by ``(seed, seat)``, and the game thread's
+                shared random stream is seeded too. Same decks + same seats +
+                same seed = same opening hands, whoever pilots each seat. This
+                is what the duplicate evaluation design relies on: an LLM game
+                and its Forge-AI replay share a deal. ``None`` = unseeded.
+            starting_seat: Force who takes the first turn (0 or 1) instead of
+                the coin flip and the winner's play/draw choice. ``None`` =
+                normal procedure (the choice is then a decision like any other).
         """
         if isinstance(deck1, DeckBuilder):
             deck1 = deck1.build()
@@ -164,6 +190,10 @@ class ForgeGame:
             deck2, player2_name, starting_life, bool(python_controls[1]),
             game_type,
         )
+        if seed is not None:
+            self._bridge.setSeed(int(seed))
+        if starting_seat is not None:
+            self._bridge.setStartingSeat(int(starting_seat))
         self._java_game = self._bridge.getGame()
         self._player_names = [player1_name, player2_name]
         self._bridge.start()

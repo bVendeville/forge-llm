@@ -2,10 +2,13 @@ package forge.python;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -92,6 +95,18 @@ public class PlayerControllerBridge extends PlayerControllerAi {
     private final DecisionChannel channel;
     private boolean autoPassWhenNoPlays = true;
     private boolean manaAsk = false;
+
+    /**
+     * Evaluation determinism (null = stock behaviour). When set, every shuffle
+     * of this player's library draws from this player's own generator instead of
+     * the shared game stream, so the library order depends only on
+     * (seed, seat, library contents). An LLM game and its Forge-AI replay then
+     * see the same opening hands and the same order after each shuffle, even
+     * though the two pilots make different choices in between.
+     */
+    private Random libraryRandom = null;
+    /** Evaluation harness: who takes the first turn, decided by the harness instead of a coin flip and choice. */
+    private Player forcedStartingPlayer = null;
 
     /** Set when a chosen play failed mid-payment; surfaced as the rejection
      *  reason of the next priority decision so the orchestrator sees it. */
@@ -2188,8 +2203,45 @@ public class PlayerControllerBridge extends PlayerControllerAi {
         return list.get(sel[0]);
     }
 
+    /** Evaluation harness hook, see {@link #libraryRandom}. Pass null to restore stock shuffling. */
+    public void setLibraryRandom(final Random random) {
+        this.libraryRandom = random;
+    }
+
+    /** Evaluation harness hook: force who takes the first turn (null = normal coin flip and choice). */
+    public void setForcedStartingPlayer(final Player first) {
+        this.forcedStartingPlayer = first;
+    }
+
+    private static String canonicalKey(final Card c) {
+        final forge.item.IPaperCard pc = c.getPaperCard();
+        if (pc == null) {
+            return c.getName();
+        }
+        return pc.getName() + "|" + pc.getEdition() + "|" + pc.getArtIndex();
+    }
+
+    @Override
+    public CardCollectionView cheatShuffle(final CardCollectionView list) {
+        if (libraryRandom == null) {
+            return super.cheatShuffle(list);
+        }
+        // Player.shuffle already shuffled with the shared stream; discard that order:
+        // sort into a canonical order, then shuffle with this seat's own generator.
+        final List<Card> cards = new ArrayList<>(list.size());
+        for (final Card c : list) {
+            cards.add(c);
+        }
+        cards.sort(Comparator.comparing(PlayerControllerBridge::canonicalKey).thenComparingInt(Card::getId));
+        Collections.shuffle(cards, libraryRandom);
+        return new CardCollection(cards);
+    }
+
     @Override
     public Player chooseStartingPlayer(final boolean isFirstGame) {
+        if (forcedStartingPlayer != null) {
+            return forcedStartingPlayer;
+        }
         if (!channelActive()) {
             return super.chooseStartingPlayer(isFirstGame);
         }
