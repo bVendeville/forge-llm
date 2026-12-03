@@ -1,9 +1,22 @@
 {
   "first_seed": 1,
   "rotations": {
-    "m14":         {"seeds": 50, "shards": 4},
-    "ktk":         {"seeds": 50, "shards": 6},
-    "m19-welcome": {"seeds": 20, "shards": 8},
-    "rtr-gtc":     {"seeds": 20, "shards": 8}
-  }
+    "m14": {
+      "seeds": 50,
+      "shards": 4
+    },
+    "ktk": {
+      "seeds": 50,
+      "shards": 6
+    },
+    "m19-welcome": {
+      "seeds": 20,
+      "shards": 8
+    },
+    "rtr-gtc": {
+      "seeds": 20,
+      "shards": 8
+    }
+  },
+  "attempt": 2
 }
