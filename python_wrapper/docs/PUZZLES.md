@@ -341,7 +341,27 @@ message says `Puzzle solved: yes/no`. Answer with the usual tools
 
 ## 6. Baselines
 
-<!-- BASELINES -->
+First numbers (2026-12-03, Forge 2.0.17-SNAPSHOT, `win-this-turn` preset,
+assisted mode, auto mana):
+
+| solver | puzzles | solved | notes |
+|---|---|---|---|
+| Forge AI (`--backend forge-ai --timeout 60`) | 345 | **18 (5.2 %)** | 4 `error` (exceptions inside the Forge AI: PS_ELD4, PS_NEO4, PS_ONE2, PS_THB4), 1 `timeout` (PP30, the AI loops) |
+| Gemma 4 E4B-it (vLLM, temperature 0, 1024 tokens) | 15 (the first 15 Common/Uncommon) | 0 | 9 `stuck`, 6 `failed`; 262 of 407 answers rejected (64 %) |
+
+By difficulty, the Forge AI solved Common 1/13, Uncommon 1/94, Rare 6/157,
+Mythic 8/72, Special 2/4. One of its 18 wins (MTGP_08) is a `HumanControl`
+puzzle, where the solver also makes the opponent's choices. The author labels
+measure difficulty for humans; the Forge AI is a heuristic player, not a
+planner, so its wins do not follow them.
+
+What the Gemma E4B logs show: the small model mostly loses the thread on
+non-priority decisions. Typical stuck patterns: answering `pass` to a mandatory
+mode choice, re-proposing a listed play that it cannot afford, and answering an
+*ordering* or *card choice* with the list number (`choose 0`) when the options
+are cards with ids (`[id 12]`), so the number is read as a card id. These are
+model errors under the current grammar, but the last one is partly a format
+effect; keep it in mind when comparing small models.
 
 ## 7. Tests
 
