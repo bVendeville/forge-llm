@@ -89,7 +89,9 @@ def openai_compat_complete(base_url: str = "http://localhost:8000/v1",
                            temperature: float = 0.3,
                            max_tokens: int = 200,
                            system: Optional[str] = SYSTEM_PROMPT,
-                           timeout: float = 300.0) -> Callable[[str], str]:
+                           timeout: float = 300.0,
+                           on_usage: Optional[Callable[[dict], None]] = None,
+                           ) -> Callable[[str], str]:
     """
     A ``complete()`` for any **OpenAI-compatible** chat endpoint — which is how
     **vLLM** serves models, and also covers LM Studio, llama.cpp's server,
@@ -107,7 +109,10 @@ def openai_compat_complete(base_url: str = "http://localhost:8000/v1",
 
     ``model`` must match the served model name (vLLM: the model id you passed
     to ``vllm serve``; LM Studio/llama.cpp often accept anything). ``api_key``
-    is optional for local servers.
+    is optional for local servers. ``on_usage``, if given, is called with the
+    response's ``usage`` dict (``prompt_tokens``, ``completion_tokens``, ...)
+    after each request, e.g. to count tokens. The returned function holds no
+    state, so one instance can serve many game threads at once.
     """
     import json
     import urllib.request
@@ -128,6 +133,8 @@ def openai_compat_complete(base_url: str = "http://localhost:8000/v1",
                      **({"Authorization": f"Bearer {api_key}"} if api_key else {})})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = json.loads(resp.read().decode())
+        if on_usage is not None:
+            on_usage(data.get("usage") or {})
         return (data.get("choices") or [{}])[0].get("message", {}).get("content", "")
 
     return complete

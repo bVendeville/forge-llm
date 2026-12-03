@@ -195,6 +195,13 @@ class LLMAgent:
             if t == DecisionType.CHOOSE_NUMBER:
                 game.respond_number(d.min)
                 return
+            if t in (DecisionType.ASSIGN_DAMAGE, DecisionType.DIVIDE_SHIELD,
+                     DecisionType.MANA_COMBO) and d.options:
+                # (option, amount) pairs summing to a fixed total: all to the first
+                o = d.options[0]
+                game.respond_pairs_ref([(o.game_id if o.game_id >= 0 else o.label,
+                                         max(d.max, d.min, 1))])
+                return
             if d.options and t != DecisionType.PRIORITY and not d.is_combat:
                 unconstrained = bool(getattr(game, "is_unconstrained",
                                              getattr(game, "is_blind", False)))

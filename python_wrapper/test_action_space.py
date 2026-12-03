@@ -146,6 +146,13 @@ def test_stuck_guard_unconstrained():
         check(False, "endless fallback should raise")
     except StuckDecisionError:
         check(True, "gives up with StuckDecisionError instead of looping")
+    dmg = Decision(DecisionType.ASSIGN_DAMAGE, 0, "Assign 2 combat damage", 2, 2, False,
+                   options=[DecisionOption(0, "Grizzly Bears", "card", 55, "Battlefield")])
+    g2 = FakeGame()
+    g2._decision = dmg
+    g2.respond_pairs_ref = lambda pairs: g2.calls.append(("pairs", tuple(pairs)))
+    agent(g2, dataclasses.replace(dmg, options=[], attempt=3))
+    check(g2.calls == [("pairs", ((55, 2),))], f"damage fallback assigns it all, got {g2.calls}")
     check(_ref("Mountain[id 36]") == 36 and _ref("Shock [ID 50]") == 50,
           "echoed '<name> [id N]' labels parse as the id")
 

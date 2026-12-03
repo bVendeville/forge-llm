@@ -124,9 +124,159 @@ prints, per rotation:
 
 Draws count as half a win.
 
-## 6. What comes next
+## 6. Running an LLM against the Forge AI
 
-The LLM runs will reuse the same cells: for each cell, the LLM pilots one seat
-and the Forge AI the other, with the same seed and starting seat. The LLM's
-result in that cell is compared with the Forge AI's result in the same seat of
-the same cell from this baseline.
+`python_wrapper/eval/llm_eval.py` plays the **same cells** as the baseline
+(same rotation, deck pairs, both seat assignments, both starting seats, same
+seeds) with an LLM in one seat and the Forge AI in the other. The LLM is any
+model behind an OpenAI-compatible server (vLLM, LM Studio, llama.cpp-server).
+
+### Serving the model
+
+vLLM has its own virtual environment (it pins its own PyTorch). On the lab
+workstation that is `python_3.10_pastis`:
+
+```bash
+V=/home/benjamin/work/vens/python_3.10_pastis/bin
+CUDA_VISIBLE_DEVICES=0 $V/vllm serve google/gemma-4-E4B-it --served-model-name gemma-4-e4b \
+    --port 8000 --max-model-len 16384 --gpu-memory-utilization 0.90 \
+    --limit-mm-per-prompt '{"image":0,"audio":0}'
+```
+
+Model-specific flags we use:
+
+| Model family | Extra `vllm serve` flags |
+| --- | --- |
+| Gemma 4 (E2B, E4B) | `--limit-mm-per-prompt '{"image":0,"audio":0}'` |
+| Ministral 3 (3B, 8B) | `--tokenizer-mode mistral --config-format mistral --load-format mistral --limit-mm-per-prompt '{"image":0}'` |
+| Qwen3.5 (4B, 9B) | `--limit-mm-per-prompt '{"image":0,"video":0}' --default-chat-template-kwargs '{"enable_thinking":false}'` (thinking off); Qwen3.5-9B also needs `--quantization fp8` to fit a 24 GB card |
+
+Check that `curl localhost:8000/health` answers before starting a run.
+
+### Running
+
+From the repository root, with the JPype environment:
+
+```bash
+PY=/home/benjamin/work/vens/llamagic_venv/bin/python
+$PY -m python_wrapper.eval.llm_eval --rotation m19-welcome --seeds 2 \
+    --base-url http://localhost:8000/v1 --model gemma-4-e4b \
+    --action-space constrained --workers 16 \
+    --out eval_runs/llm_gemma-4-e4b_m19-welcome_constrained
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--rotation`, `--seeds`, `--first-seed` | required, 1, 1 | Which cells, exactly as for the baseline (section 4). |
+| `--llm-seat` | `0` | Seat the LLM pilots. The cells already put every deck in seat 0, on the play and on the draw, so seat 0 covers every deck and matchup; `both` doubles the games. |
+| `--limit` | none | Play only this many games, for a quick test. |
+| `--base-url`, `--model` | `http://localhost:8000/v1`, required | The server and the served model name. |
+| `--temperature`, `--max-tokens` | `0.0`, `1024` | Sampling settings. |
+| `--action-space` | `constrained` | `constrained`: the legal moves are listed in every prompt. `unconstrained`: they are hidden; the model proposes a move by card id or name and is corrected if it is illegal. |
+| `--mana` | `auto` | `ask` makes the model also choose which lands to tap. |
+| `--workers` | 8 | Games played at the same time (see below). |
+| `--time-limit` | 3600 | Seconds before a game is stopped (`status: "timeout"`). |
+| `--max-calls` | 3000 | LLM requests per game before it is stopped (`status: "call_cap"`). |
+| `--max-attempts` | 20 | Rejected answers on one decision before the orchestrator's stuck-guard answers it (pass where legal, otherwise the first legal option; all damage to the first blocker). `0` turns the guard off, so a looping model ends the game at `--max-calls`. |
+| `--no-log`, `--no-oracle` | off | Leave the recent game log or the oracle-text appendix out of the prompts (shorter prompts for small context windows). |
+| `--no-prompts` | off | Do not store full prompts in the decision logs. |
+| `--no-resume` | off | Start over instead of skipping finished games. |
+
+The run is **resumable** in the same way as the baseline: games already in
+`results.jsonl` are skipped. It refuses to resume into a folder whose games
+used another model, action space or mana mode. Use one `--out` folder per
+(model, action space).
+
+### Outputs
+
+```
+<out>/run.json                     the command-line settings, git commit, Forge jars
+<out>/results.jsonl                one line per game
+<out>/decisions/<game>.jsonl       one line per agent call of the LLM seat
+```
+
+A `results.jsonl` line:
+
+```json
+{"rotation": "m19-welcome", "seat0": "Core Set 2019 Welcome Deck WU",
+ "seat1": "Core Set 2019 Welcome Deck BR", "seed": 1, "starting_seat": 1,
+ "llm_seat": 0, "model": "ministral-3-3b", "action_space": "unconstrained", "mana": "auto",
+ "llm_deck": "Core Set 2019 Welcome Deck WU", "opp_deck": "Core Set 2019 Welcome Deck BR",
+ "status": "finished", "error": null, "timed_out": false,
+ "winner_seat": 1, "winner": "Core Set 2019 Welcome Deck BR", "llm_won": false, "turns": 9,
+ "seconds": 21.26, "n_calls": 145, "n_agent_calls": 151, "n_decisions": 151,
+ "n_rejections": 139, "n_stuck_guard": 6, "max_attempts_on_one_decision": 20,
+ "prompt_tokens": 151264, "completion_tokens": 1296, "llm_seconds": 18.73}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `status` | `finished` (the engine ended the game), `timeout`, `call_cap`, `decision_cap`, `stuck` (even the stuck-guard's answers were rejected five times in a row), or `error` (with `error` and `traceback`). Only `finished` games have a winner. |
+| `winner_seat`, `winner`, `llm_won` | `null` for a draw and for every non-`finished` status. |
+| `n_calls` | LLM requests. `n_agent_calls` also counts the stuck-guard's answers (`n_stuck_guard`). |
+| `n_decisions` | Distinct engine decisions the LLM seat answered. |
+| `n_rejections` | Answers rejected as illegal or unparsable (each one re-asked). |
+| `prompt_tokens`, `completion_tokens` | Token totals reported by the server. |
+| `llm_seconds` | Time spent waiting for the server. `seconds - llm_seconds` is the engine, the Forge AI and the prompt rendering. |
+
+Each `decisions/<game>.jsonl` line holds the call number, game time, turn,
+decision type and prompt, the attempt number and the previous rejection
+reason, whether the stuck-guard answered, the full prompt sent to the model
+(unless `--no-prompts`) and its reply, the latency, and whether the engine
+advanced.
+
+How to score the non-`finished` statuses (as losses for the LLM, or excluded)
+is an analysis choice; whichever is used, report how many games had each
+status alongside the win rate.
+
+### Parallel games
+
+All games run in **one JVM**, one Python thread per game, and all threads send
+their requests to the same server. The threads spend most of their time
+waiting for HTTP replies (which releases Python's GIL), and vLLM batches the
+requests it receives at the same time, so the GPU does several games' work for
+little more than the price of one. The same design powers the Forge AI
+baseline, which runs many `GameBridge` games side by side.
+
+Measured on one RTX 4090 with Ministral 3 3B:
+
+| Run | Games | Workers | Wall time | Games per hour |
+| --- | --- | --- | --- | --- |
+| constrained, seed 2, first 8 cells | 8 | 1 | 176 s | 164 |
+| same 8 cells | 8 | 8 | 57 s | 505 |
+| unconstrained, seed 3, first 32 cells | 32 | 16 | 273 s | 422 |
+
+In the 32-game run the games themselves add up to 2,356 s (74 s each on
+average), so 16 workers ran them about 8.6 times faster than one at a time; all
+32 finished normally. With few games, wall time is bounded by the longest game
+(here 267 s, a game where the model needed 1,998 calls); the speed-up grows
+with the number of games. Choose `--workers` so that the server's batch stays
+full: 16 is a good start for 3B to 9B models on a 24 GB card with a 16k
+context. Watch the server log's `Running: N reqs` line; if `Waiting` grows,
+the KV cache is full and more workers will not help.
+
+### Parallel runs are not move-for-move replays
+
+At temperature 0 a model answers each prompt with its greedy choice. With one
+game at a time that choice is nearly reproducible. With several games, vLLM
+puts requests from different games in the same batch, and a different batch
+shape changes the order of floating-point operations. Near-ties between two
+tokens then flip now and then, so a rerun of the same cell can take a
+different action at some decision and the rest of the game diverges from
+there. In our check (the 8 cells above, run with 1 and with 8 workers) the
+prompts were identical up to the first different reply, and the first
+different reply came within the first five calls in 7 of 8 games.
+
+This does not bias the results: each answer is still the model's greedy answer
+to the prompt it was shown. It means a single game is a sample, not a fixed
+outcome, which is already true of the Forge AI opponent (its choices use the
+seeded random stream, but once the LLM plays differently, the AI faces a
+different game). Report win rates over many cells, not single games, and keep
+`run.json` with the results.
+
+## 7. Comparing with the baseline
+
+For each cell, the LLM's result (`llm_won` in seat `llm_seat`) is compared
+with the Forge AI's result in the same seat of the same cell from the
+baseline file (section 4). Matching key: `rotation`, `seat0`, `seat1`, `seed`,
+`starting_seat`.
