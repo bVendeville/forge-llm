@@ -35,6 +35,7 @@ from .game_state import (
 )
 from .decisions import Decision, DecisionType, decision_from_java
 from .actions import Action
+from .action_space import ACTION_SPACES, normalize_action_space  # noqa: F401
 
 
 class DeckBuilder:
@@ -139,8 +140,9 @@ class ForgeGame:
         self._decision: Optional[Decision] = None
         self._decision_seq: int = 0
         self._player_names: List[str] = []
-        # Blind mode ("propose and be corrected"): options hidden, answers by ref
-        self._blind: bool = False
+        # Unconstrained action space ("propose and be corrected"): options
+        # hidden, answers by ref. False = constrained (options listed).
+        self._unconstrained: bool = False
         self._local_reason: str = ""
         self._local_rejects: int = 0
 
@@ -208,7 +210,7 @@ class ForgeGame:
     def current_decision(self) -> Optional[Decision]:
         """The decision the engine is currently waiting on, or None if over.
 
-        In :meth:`blind mode <set_blind_mode>` the returned decision is
+        In the :meth:`unconstrained action space <set_action_space>` the returned decision is
         **redacted**: the legal options are hidden (except selections that are
         themselves a reveal, like scry) and hint text is stripped. Answer with
         the ref-based methods (:meth:`respond_play`, :meth:`respond_choice`,
@@ -217,11 +219,11 @@ class ForgeGame:
         d = self._decision
         if d is None:
             return d
-        if self._blind:
+        if self._unconstrained:
             return self._redact(d)
         if self._local_rejects:
             # surface orchestrator-side rejections (bad refs, unparsable
-            # replies) in assisted mode too
+            # replies) in the constrained action space too
             return dataclasses.replace(
                 d,
                 rejection_reason=self._local_reason or d.rejection_reason,
@@ -237,11 +239,11 @@ class ForgeGame:
         choose-entity, single targets). For combat use :meth:`declare_attackers`
         / :meth:`declare_blockers`; for numbers use :meth:`respond_number`.
 
-        Raises in blind mode — the legal-move list is hidden there.
+        Raises in the unconstrained action space — the legal-move list is hidden there.
         """
-        if self._blind:
+        if self._unconstrained:
             raise RuntimeError(
-                "blind mode: the legal-move list is hidden. Answer with "
+                "unconstrained action space: the legal-move list is hidden. Answer with "
                 "respond_play()/respond_choice()/respond_pairs_ref() using card "
                 "ids or names from get_state(viewpoint=...).")
         d = self._decision
@@ -253,7 +255,7 @@ class ForgeGame:
 
     def take_action(self, action: Union[Action, int]) -> 'ForgeGame':
         """Answer a single-select decision by choosing one option (or its index)."""
-        self._require_not_blind("take_action")
+        self._require_constrained("take_action")
         d = self._decision
         if d is None:
             raise RuntimeError("No pending decision (the game may be over).")
@@ -270,12 +272,12 @@ class ForgeGame:
 
     def respond_select(self, *indices: int) -> 'ForgeGame':
         """Answer a selection decision with the chosen option index(es)."""
-        self._require_not_blind("respond_select")
+        self._require_constrained("respond_select")
         return self._submit_select(indices)
 
     def respond_pairs(self, pairs: Sequence[Sequence[int]]) -> 'ForgeGame':
         """Answer a combat decision with (primary, secondary) index pairs."""
-        self._require_not_blind("respond_pairs")
+        self._require_constrained("respond_pairs")
         return self._submit_pairs(pairs)
 
     def _submit_select(self, indices: Sequence[int]) -> 'ForgeGame':
@@ -302,7 +304,7 @@ class ForgeGame:
         return self._submit(r)
 
     def respond_flag(self, value: bool) -> 'ForgeGame':
-        """Answer a yes/no decision (works in blind mode too — mulligans and
+        """Answer a yes/no decision (works in the unconstrained action space too — mulligans and
         confirms are translated to the matching Yes/No option)."""
         d = self._decision
         if d is not None and d.options:
@@ -376,42 +378,66 @@ class ForgeGame:
         return self.respond_pairs(assignments)
 
     # =====================================================================
-    # Blind mode — "propose and be corrected"
+    # Action space: constrained (moves listed) / unconstrained (proposed)
     # =====================================================================
 
     #: Decision types whose option list is itself information the player is
     #: entitled to see — scry/surveil reveals, and ordering/dividing decisions
     #: whose items ARE the subject of the question (you cannot order a list you
-    #: cannot see). These stay visible even in blind mode; what blind mode
-    #: hides is *legal-move* knowledge (what is castable/targetable/attackable).
+    #: cannot see). These stay visible even in the unconstrained action space;
+    #: what it hides is *legal-move* knowledge (what is castable/targetable/
+    #: attackable).
     _REVEAL_TYPES = (DecisionType.SCRY, DecisionType.SURVEIL,
                      DecisionType.ORDER, DecisionType.DIVIDE_SHIELD)
     _REVEAL_ZONES = ("Library", "Sideboard", "PlanarDeck", "AttractionDeck", "ContraptionDeck")
 
-    def set_blind_mode(self, enabled: bool = True) -> 'ForgeGame':
+    def set_action_space(self, action_space: str = "constrained") -> 'ForgeGame':
         """
-        Toggle **blind mode**, for testing an agent's own rules knowledge.
+        Choose the agent's **action space** (standard RL terminology).
 
-        When enabled, ``current_decision`` is redacted — the legal options are
-        hidden (``get_legal_actions`` raises) — and the agent *proposes* actions
-        by card id or name via :meth:`respond_play`, :meth:`respond_choice` and
-        :meth:`respond_pairs_ref`. Illegal or unrecognised proposals are
-        **blocked and explained** (``rejection_reason`` / ``attempt`` on the
-        re-surfaced decision) and never auto-resolved; nothing is delegated to
-        the AI. Selections that are themselves a reveal (scry/surveil, searching
-        the library) keep their options visible — a real player sees those cards.
+        * ``"constrained"`` (default): every decision lists the legal moves and
+          the agent picks one (by index, id or name).
+        * ``"unconstrained"``: for testing an agent's own rules knowledge.
+          ``current_decision`` is redacted — the legal options are hidden
+          (``get_legal_actions`` raises) — and the agent *proposes* moves by
+          card id or name via :meth:`respond_play`, :meth:`respond_choice` and
+          :meth:`respond_pairs_ref`. Illegal or unrecognised proposals are
+          **blocked and explained** (``rejection_reason`` / ``attempt`` on the
+          re-surfaced decision) and never auto-resolved; nothing is delegated
+          to the AI. Selections that are themselves a reveal (scry/surveil,
+          searching the library) keep their options visible — a real player
+          sees those cards.
+
+        The deprecated names ``"assisted"`` / ``"blind"`` are accepted.
         """
-        self._blind = bool(enabled)
+        self._unconstrained = normalize_action_space(action_space) == "unconstrained"
         return self
 
     @property
-    def is_blind(self) -> bool:
-        return self._blind
+    def action_space(self) -> str:
+        """``"constrained"`` or ``"unconstrained"``."""
+        return "unconstrained" if self._unconstrained else "constrained"
 
-    def _require_not_blind(self, method: str) -> None:
-        if self._blind:
+    @property
+    def is_unconstrained(self) -> bool:
+        return self._unconstrained
+
+    # -- deprecated aliases (kept so older scripts keep working) ------------
+
+    def set_blind_mode(self, enabled: bool = True) -> 'ForgeGame':
+        """Deprecated: use ``set_action_space("unconstrained")`` (True) or
+        ``set_action_space("constrained")`` (False)."""
+        return self.set_action_space("unconstrained" if enabled else "constrained")
+
+    @property
+    def is_blind(self) -> bool:
+        """Deprecated: use :attr:`is_unconstrained`."""
+        return self._unconstrained
+
+    def _require_constrained(self, method: str) -> None:
+        if self._unconstrained:
             raise RuntimeError(
-                f"blind mode: {method}() uses hidden option indices. Answer by "
+                f"unconstrained action space: {method}() uses hidden option indices. Answer by "
                 "card id or name via respond_play()/respond_choice()/"
                 "respond_pairs_ref() instead.")
 
@@ -463,7 +489,7 @@ class ForgeGame:
                 return None, f"invalid reference {ref!r}: use a card/player id or a name"
             if isinstance(ref, int):
                 matches = [o for o in options if o.game_id == ref]
-                if (not matches and not self._blind and options
+                if (not matches and not self._unconstrained and options
                         and all(o.game_id < 0 for o in options)):
                     # options without ids (colours, modes, piles...): a number
                     # can only mean the listed option number
@@ -497,7 +523,7 @@ class ForgeGame:
         name/text fragment ("Lightning Bolt", "Play land: Mountain", an ability
         text, ...). ``None`` or ``"pass"`` passes priority. Unknown, ambiguous
         or currently-illegal proposals are rejected with a reason and re-asked.
-        Works in both assisted and blind mode.
+        Works in both action spaces (constrained and unconstrained).
         """
         d = self._decision
         if d is None:
@@ -521,7 +547,7 @@ class ForgeGame:
         Answer any selection decision (targets, choose-cards, modes, colours,
         costs, scry order, ...) by card/player ids or names instead of option
         indices. An empty call passes/declines. For ordered decisions the refs
-        are applied in the given order. Works in assisted and blind mode.
+        are applied in the given order. Works in both action spaces.
         """
         d = self._decision
         if d is None:
@@ -544,7 +570,7 @@ class ForgeGame:
         (``declare_attackers`` / ``declare_blockers``) each pair is
         ``(your creature, its defender/attacker)`` as ids or names. For
         ``assign_damage`` / ``divide_shield`` / ``mana_combo`` each pair is
-        ``(option ref, amount)``. Works in assisted and blind mode.
+        ``(option ref, amount)``. Works in both action spaces.
         """
         d = self._decision
         if d is None:
@@ -593,7 +619,7 @@ class ForgeGame:
         steps = 0
         while self._decision is not None and steps < max_decisions:
             before = self._decision_seq
-            # current_decision applies blind-mode redaction (and carries local
+            # current_decision applies the unconstrained-space redaction (and carries local
             # rejection reasons/attempts); never hand the agent the raw one.
             agent(self, self.current_decision)
             if self._decision_seq == before:
@@ -619,7 +645,7 @@ class ForgeGame:
         req = self._bridge.awaitDecision()
         self._decision = decision_from_java(req) if req is not None else None
         self._decision_seq += 1
-        # a fresh engine ask supersedes any local (blind-mode) rejection state
+        # a fresh engine ask supersedes any local (ref-matching) rejection state
         self._local_reason = ""
         self._local_rejects = 0
 

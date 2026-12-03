@@ -23,7 +23,8 @@ Example (local Gemma via Ollama, playing the GUI seat)::
 
 Practical notes for small local models:
 
-- Keep **assisted mode** (options listed) — blind mode is for strong models.
+- Keep the **constrained action space** (legal moves listed); the unconstrained
+  one (moves hidden, proposed by id/name) is for strong models.
 - Low temperature and small ``max tokens`` help grammar discipline; invalid
   replies are never fatal (the engine rejects with a reason and re-asks), but a
   model that *never* produces a valid ``ACTION:`` line will loop — cap games

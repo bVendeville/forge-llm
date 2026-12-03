@@ -13,7 +13,9 @@ Run::
 
 Endpoints (JSON bodies; ``Authorization: Bearer <token>`` when a token is set):
 
-- ``POST /new_game``   {deck, opponent_deck, opponent, blind, mana_mode, ...}
+- ``POST /new_game``   {deck, opponent_deck, opponent, action_space, mana_mode, ...}
+                        (action_space: "constrained" | "unconstrained"; the
+                        deprecated boolean ``blind`` is still accepted)
 - ``GET  /decision``   -> the pending decision + a server-built fair prompt
 - ``POST /answer``     {kind: select|pairs|number|text|flag|pass|play|choice|
                         pairs_ref|reject, ...} -> applies it, returns the next
@@ -61,8 +63,9 @@ class RemoteGameHost:
             python_controls=controls)
         if str(params.get("mana_mode", "auto")) == "ask":
             g.set_mana_mode("ask")
-        if bool(params.get("blind", False)):
-            g.set_blind_mode(True)
+        from .action_space import normalize_action_space
+        g.set_action_space(normalize_action_space(params.get("action_space"),
+                                                  params.get("blind")))
         self.game = g
         return self.payload()
 

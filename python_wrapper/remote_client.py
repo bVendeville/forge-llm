@@ -13,7 +13,7 @@ local and remote games::
     from python_wrapper.llm_agent import LLMAgent
 
     game = RemoteForgeGame("http://gamehost:8736", token="SECRET")
-    game.new_game("burn", "bears", opponent="ai")      # or blind=True, ...
+    game.new_game("burn", "bears", opponent="ai")      # or action_space="unconstrained", ...
     winner = game.play(LLMAgent(my_complete_fn))
 
 No JVM, no jpype and no Forge checkout are needed on this machine — only the
@@ -101,12 +101,21 @@ class RemoteForgeGame:
     # -- lifecycle -------------------------------------------------------
 
     def new_game(self, deck: str, opponent_deck: str, opponent: str = "ai",
-                 blind: bool = False, mana_mode: str = "auto",
-                 your_name: str = "Remote", opponent_name: str = "Opponent") -> 'RemoteForgeGame':
-        """Start a game on the host. Decks: preset names or decklist text."""
+                 action_space: Optional[str] = None, mana_mode: str = "auto",
+                 your_name: str = "Remote", opponent_name: str = "Opponent",
+                 blind: Optional[bool] = None) -> 'RemoteForgeGame':
+        """Start a game on the host. Decks: preset names or decklist text.
+        ``action_space``: "constrained" (legal moves listed) or
+        "unconstrained" (moves hidden, proposed by id/name). ``blind`` is the
+        deprecated boolean alias."""
+        from .action_space import normalize_action_space
+        space = normalize_action_space(action_space, blind)
         return self._refresh(self._request("POST", "/new_game", {
             "deck": deck, "opponent_deck": opponent_deck, "opponent": opponent,
-            "blind": blind, "mana_mode": mana_mode,
+            "action_space": space,
+            # also sent for servers older than the action-space rename
+            "blind": space == "unconstrained",
+            "mana_mode": mana_mode,
             "your_name": your_name, "opponent_name": opponent_name,
         }))
 

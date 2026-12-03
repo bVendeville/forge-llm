@@ -50,8 +50,10 @@ print("winner:", game.winner_name)
   (`decision.rejection_reason`) and the same decision is re-asked; the built-in
   AI never decides for a Python seat. Reacting to rejections is the
   orchestrator's job.
-- **Blind mode** (`set_blind_mode(True)`) — for testing an agent's rules
-  knowledge: the legal-move list is hidden; the agent *proposes* plays by card
+- **Constrained or unconstrained action space** (`set_action_space(...)`) —
+  constrained (default): the legal moves are listed. Unconstrained, for testing
+  an agent's rules knowledge: the legal-move list is hidden; the agent
+  *proposes* plays by card
   id/name (`respond_play`, `respond_choice`, `respond_pairs_ref`) and illegal
   proposals are blocked with a visible explanation.
 - **Three game modes** — Python vs Python, Python vs the built-in Forge AI, or
@@ -64,7 +66,7 @@ print("winner:", game.winner_name)
 - **LLMs in the seat** — a fair prose renderer (`build_prompt`, with oracle-text
   card reference), a provider-agnostic `LLMAgent`, and an **MCP server**
   (`python -m python_wrapper.mcp_server`) so Claude Code/Desktop can play
-  directly — assisted or blind. See [docs/LLM.md](docs/LLM.md).
+  directly — in either action space. See [docs/LLM.md](docs/LLM.md).
 - **Puzzle evaluation track** — Forge's 345 bundled "win this turn" puzzles
   (fixed boards, no randomness) as a benchmark: `PuzzleGame` loads one into a
   refereed game, `python -m python_wrapper.eval_puzzles` scores a model on all
@@ -138,6 +140,8 @@ python_wrapper/
 ├── puzzles.py           Forge puzzles: list/parse .pzl files, PuzzleGame
 ├── eval_puzzles.py      puzzle benchmark runner (CLI) + JSONL logging
 ├── test_puzzles.py      puzzle-track tests (fake models)
+├── test_action_space.py action-space setting + deprecated aliases
+├── action_space.py      "constrained"/"unconstrained" names + normalize_action_space
 ├── example.py           runnable examples
 ├── test_play.py         end-to-end test
 └── demo.ipynb           tutorial notebook
@@ -160,10 +164,11 @@ forge-gui/src/main/java/forge/python/    ← the Java bridge
 - [x] **Manual/auto mana toggle** (`set_mana_mode`) mirroring the client
 - [x] **Hidden information** — `get_state(viewpoint=...)` per-player legal
       views using the engine's visibility rules (no id leaks)
-- [x] **Blind testing mode** — `set_blind_mode(True)`: legal moves hidden,
+- [x] **Unconstrained action space** — `set_action_space("unconstrained")`
+      (formerly "blind mode"): legal moves hidden,
       proposals by card id/name, illegal attempts blocked + explained
 - [x] **LLM-ready** — prose renderer with oracle text, `LLMAgent` (any
-      provider), and the **MCP server** (assisted and blind) —
+      provider), and the **MCP server** (both action spaces) —
       [docs/LLM.md](docs/LLM.md)
 - [x] **Remote play** — host on one machine, play from another:
       MCP-over-HTTP and a stdlib HTTP protocol with `RemoteForgeGame`

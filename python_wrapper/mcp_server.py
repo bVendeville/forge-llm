@@ -17,12 +17,15 @@ The tool surface is deliberately player-shaped: `new_game` seats the LLM,
 viewpoint** (hidden information stays hidden; there is no omniscient tool), and
 the `answer_*` tools act. Invalid answers are never auto-resolved: the tool
 result carries the rejection reason and the same decision is asked again.
-Supports assisted play (legal options listed) and blind mode (options hidden,
+Supports both action spaces: constrained (legal moves listed) and
+unconstrained (legal moves hidden,
 propose by card id/name — for testing the model's own rules knowledge).
 """
 
 import sys
 from typing import List, Optional
+
+from .action_space import normalize_action_space
 
 _GAME = None          # the single active ForgeGame
 _NAMES = ("LLM", "Opponent")
@@ -84,12 +87,15 @@ def _render_now(prefix: str = "") -> str:
 
 
 def core_new_game(deck: str, opponent_deck: str, opponent: str = "ai",
-                  blind: bool = False, mana_mode: str = "auto",
-                  your_name: str = "LLM", opponent_name: str = "Opponent") -> str:
+                  action_space: Optional[str] = None, mana_mode: str = "auto",
+                  your_name: str = "LLM", opponent_name: str = "Opponent",
+                  blind: Optional[bool] = None) -> str:
     """Start a new game. Decks: a preset name (burn/bears/control/xburn) or a
     decklist, one '4 Lightning Bolt' entry per line. opponent: 'ai' (Forge AI)
-    or 'self' (you answer both seats). blind: hide legal options and play by
-    proposing card ids/names. mana_mode: 'auto' or 'ask'."""
+    or 'self' (you answer both seats). action_space: 'constrained' (legal
+    moves listed, default) or 'unconstrained' (legal moves hidden; propose
+    moves by card id/name). mana_mode: 'auto' or 'ask'. blind: deprecated
+    alias (true = unconstrained)."""
     global _GAME, _NAMES
     from .forge_bridge import boot
     from .game_interface import ForgeGame
@@ -97,15 +103,15 @@ def core_new_game(deck: str, opponent_deck: str, opponent: str = "ai",
     d1 = _parse_decklist(deck)
     d2 = _parse_decklist(opponent_deck)
     controls = (True, opponent.strip().lower() != "ai")
+    space = normalize_action_space(action_space, blind)
     g = ForgeGame().create_game(d1, d2, your_name, opponent_name,
                                 python_controls=controls)
     if mana_mode == "ask":
         g.set_mana_mode("ask")
-    if blind:
-        g.set_blind_mode(True)
+    g.set_action_space(space)
     _GAME = g
     _NAMES = (your_name, opponent_name)
-    mode = ("blind" if blind else "assisted") + f", mana={mana_mode}, vs {opponent}"
+    mode = f"{space} action space, mana={mana_mode}, vs {opponent}"
     return _render_now(f"New game started ({mode}).")
 
 
@@ -122,25 +128,27 @@ def core_list_puzzles(preset: str = "win-this-turn", difficulty: str = "",
     return "\n".join(lines)
 
 
-def core_new_puzzle(puzzle_id: str, blind: bool = False,
-                    mana_mode: str = "auto") -> str:
+def core_new_puzzle(puzzle_id: str, action_space: Optional[str] = None,
+                    mana_mode: str = "auto",
+                    blind: Optional[bool] = None) -> str:
     """Start one of Forge's puzzles (see list_puzzles) with you as the
     solver against the Forge AI. The goal and turn limit are shown with every
     decision; the engine declares you the winner when the goal is met and you
-    lose when the turn limit runs out. blind/mana_mode as in new_game."""
+    lose when the turn limit runs out. action_space/mana_mode (and the
+    deprecated blind) as in new_game."""
     global _GAME, _NAMES
     from .forge_bridge import boot
     from .puzzles import PuzzleGame, get_puzzle
     boot()
+    space = normalize_action_space(action_space, blind)
     g = PuzzleGame().start_puzzle(get_puzzle(puzzle_id.strip()),
                                   solver_name="LLM", opponent_name="Opponent")
     if mana_mode == "ask":
         g.set_mana_mode("ask")
-    if blind:
-        g.set_blind_mode(True)
+    g.set_action_space(space)
     _GAME = g
     _NAMES = ("LLM", "Opponent")
-    mode = ("blind" if blind else "assisted") + f", mana={mana_mode}"
+    mode = f"{space} action space, mana={mana_mode}"
     return _render_now(f"Puzzle {g.puzzle.id} started ({mode}).")
 
 

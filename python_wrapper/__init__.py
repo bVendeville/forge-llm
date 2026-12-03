@@ -23,6 +23,7 @@ Quick start::
 
 from .forge_bridge import ForgeBridge, init_forge, boot
 from .game_interface import ForgeGame, DeckBuilder, load_deck
+from .action_space import ACTION_SPACES, normalize_action_space
 from .game_state import GameState, PlayerState, CardState, ZoneState, Phase, Zone
 from .decisions import Decision, DecisionOption, DecisionType
 from .actions import Action
@@ -37,6 +38,8 @@ __all__ = [
     "ForgeBridge",
     "ForgeGame",
     "DeckBuilder",
+    "ACTION_SPACES",
+    "normalize_action_space",
     "load_deck",
     "GameState",
     "PlayerState",

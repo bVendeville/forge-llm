@@ -12,7 +12,24 @@ pieces make that work, layered on the engine bridge:
 
 All three respect the core guarantees: hidden information stays hidden, illegal
 answers are rejected with an explanation and re-asked (never AI-resolved), and
-blind mode hides the legal-move list entirely.
+the unconstrained action space hides the legal-move list entirely.
+
+### Terminology: action space
+
+We use the standard RL terms for how much the agent is told about its legal
+moves:
+
+| Term | What the agent sees | How it answers | Old name |
+|---|---|---|---|
+| **constrained action space** (default) | every decision lists the legal moves (with card ids) | picks one of them | "assisted mode" |
+| **unconstrained action space** | the legal moves are hidden (reveal-type lists such as scry or ordering stay visible) | proposes a move by card id or name; an illegal proposal is rejected with a reason and re-asked | "blind mode" |
+
+Everywhere a setting exists it is called `action_space` (`"constrained"` /
+`"unconstrained"`): `ForgeGame.set_action_space(...)`, the MCP tools
+`new_game`/`new_puzzle`, the remote protocol's `new_game`, and
+`eval_puzzles --action-space`. The old names keep working as deprecated
+aliases: `set_blind_mode(True)`, `.is_blind`, `blind=True`, `"blind": true` on
+the wire, `--blind`, and the strings `"assisted"` / `"blind"`.
 
 ---
 
@@ -33,7 +50,7 @@ prompt = build_prompt(game, game.current_decision)   # fair, complete, one strin
 - the **recent game log** (public events);
 - the **decision**: prompt, min/max, a prominent `!! YOUR PREVIOUS ANSWER WAS
   REJECTED (attempt N): <reason>` line when applicable, the options (when not
-  in blind mode), and a per-type answer hint;
+  in the unconstrained action space), and a per-type answer hint;
 - the **ACTION grammar** (below).
 
 ## 2. The ACTION grammar and `LLMAgent`
@@ -65,7 +82,7 @@ def complete(prompt: str) -> str:          # any provider — this is the whole 
 boot()
 game = ForgeGame().create_game(deck1, deck2, "Claude", "Forge AI",
                                python_controls=(True, False))
-# game.set_blind_mode(True)   # to test the model's own rules knowledge
+# game.set_action_space("unconstrained")   # to test the model's own rules knowledge
 winner = game.play(LLMAgent(complete, on_exchange=lambda p, r: print(r)))
 ```
 
@@ -137,7 +154,7 @@ e.g. the workstation with the GPUs.
 
 Practical tips for small local models:
 
-- Stay in **assisted mode**; blind mode is for strong models.
+- Stay in the **constrained action space**; the unconstrained one is for strong models.
 - Low temperature (≈0.2–0.4) and modest max tokens improve grammar discipline.
 - Invalid replies are safe — the engine rejects with a reason and re-asks.
   Small models sometimes loop on the same wrong phrasing; enable the
@@ -182,7 +199,7 @@ or Claude Desktop (`claude_desktop_config.json`):
 
 | Tool | Purpose |
 |---|---|
-| `new_game(deck, opponent_deck, opponent="ai", blind=False, mana_mode="auto", ...)` | Start a game. Decks: a preset (`burn`, `bears`, `control`, `xburn`) or a decklist, one `4 Lightning Bolt` per line. `opponent="ai"` = Forge AI; `"self"` = you answer both seats. |
+| `new_game(deck, opponent_deck, opponent="ai", action_space="constrained", mana_mode="auto", ...)` | Start a game. Decks: a preset (`burn`, `bears`, `control`, `xburn`) or a decklist, one `4 Lightning Bolt` per line. `opponent="ai"` = Forge AI; `"self"` = you answer both seats. |
 | `get_decision()` | The pending decision + your legal view of the game (this is also what every answer tool returns). |
 | `play_card(ref)` | Priority: play/cast by card id or name. |
 | `choose_options(refs)` | Targets / cards / modes / colours / scry order, by ids or names, in order. |
@@ -196,11 +213,11 @@ reason inline) or `GAME OVER` with the winner. There is deliberately **no
 omniscient state tool** — the server only ever shows the deciding player's
 legal view.
 
-### Fairness & modes
+### Fairness & action space
 
 - Hidden information: enforced by the engine's visibility rules (Phase D).
 - Illegal answers: blocked + explained + re-asked, never auto-resolved (Phase C).
-- `blind=True`: the options disappear from `get_decision`; the model must
+- `action_space="unconstrained"` (deprecated: `blind=True`): the options disappear from `get_decision`; the model must
   propose plays by id/name from the state alone, and learns the rules from the
   rejections (Phase E).
 - `mana_mode="ask"`: manual mana — `pay_mana` decisions appear (choose `Auto`

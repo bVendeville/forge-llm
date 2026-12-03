@@ -16,7 +16,7 @@ Usage::
         ...call your LLM here...
         return "ACTION: play Lightning Bolt"
 
-    game = ForgeGame().create_game(d1, d2)          # add .set_blind_mode(True) to test rules knowledge
+    game = ForgeGame().create_game(d1, d2)          # add .set_action_space("unconstrained") to test rules knowledge
     winner = game.play(LLMAgent(complete))
 
 Example with the Anthropic SDK::
@@ -167,7 +167,8 @@ class LLMAgent:
                 game.respond_number(d.min)
                 return
             if d.options and t != DecisionType.PRIORITY and not d.is_combat:
-                blind = bool(getattr(game, "is_blind", False))
+                unconstrained = bool(getattr(game, "is_unconstrained",
+                                             getattr(game, "is_blind", False)))
                 if t in (DecisionType.ORDER, DecisionType.SCRY, DecisionType.SURVEIL):
                     chosen = list(d.options)
                 else:
@@ -176,7 +177,7 @@ class LLMAgent:
                         game.respond_pass()
                         return
                     chosen = list(d.options[:need])
-                if blind:
+                if unconstrained:
                     game.respond_choice(*[o.game_id if o.game_id >= 0 else o.label
                                           for o in chosen])
                 else:

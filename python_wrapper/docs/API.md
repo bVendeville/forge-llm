@@ -144,15 +144,20 @@ Build and start a two-player game, then fetch the first decision.
 
 Each response method **submits and advances** to the next decision.
 
-### Blind mode — "propose and be corrected"
+### Action space: constrained / unconstrained ("propose and be corrected")
 
-For testing an agent's own rules knowledge: hide the legal-move list and let it
-*propose* actions freely; illegal proposals are **blocked with a reason** and
-re-asked (never auto-resolved, never delegated to the AI).
+By default the agent plays in the **constrained action space**: every decision
+lists the legal moves. The **unconstrained action space** is for testing an
+agent's own rules knowledge: the legal-move list is hidden and the agent
+*proposes* moves freely; illegal proposals are **blocked with a reason** and
+re-asked (never auto-resolved, never delegated to the AI). (Formerly "assisted"
+and "blind" mode; the old names still work, see below.)
 
 | Member | Description |
 |---|---|
-| `.set_blind_mode(True)` / `.is_blind` | Toggle. `current_decision` is then redacted: `options`/`extra_options` empty, affordability hints stripped. `get_legal_actions()` and the index-based answers (`respond_select`, `respond_pairs`, `take_action`, `declare_*`) raise. |
+| `.set_action_space("constrained" \| "unconstrained")` / `.action_space` / `.is_unconstrained` | Choose the action space (default `"constrained"`). In the unconstrained space `current_decision` is redacted: `options`/`extra_options` empty, affordability hints stripped. `get_legal_actions()` and the index-based answers (`respond_select`, `respond_pairs`, `take_action`, `declare_*`) raise. |
+| `.set_blind_mode(b)` / `.is_blind` | **Deprecated** aliases: `set_blind_mode(True)` = `set_action_space("unconstrained")`. |
+| `normalize_action_space(action_space=None, blind=None)` | Module-level helper (`python_wrapper.action_space`): maps `"constrained"`/`"unconstrained"`, the old `"assisted"`/`"blind"`, or the old boolean `blind` to the canonical name. |
 | `.respond_play(ref)` | Priority: propose a play by **card id or name/text** ("Lightning Bolt", a land name, an ability text). `None`/`"pass"` passes. Unknown/ambiguous/illegal → rejection with reason. |
 | `.respond_choice(*refs)` | Any selection (targets, cards, modes, colours, costs, …) by id or name. Empty = decline. Order is preserved (scry order etc.). |
 | `.respond_pairs_ref(pairs)` | Combat by refs: `(your creature, defender/attacker)`; for amount decisions: `(option ref, amount)`. |
@@ -166,9 +171,9 @@ Notes:
 - **Reveals stay visible**: `scry`/`surveil`/`order`/`divide_shield` keep their
   options — those lists are the *subject* of the question (cards you are
   looking at), not legal-move hints; you cannot order a list you cannot see.
-- The ref-based methods also work in assisted (non-blind) mode.
-- Combine with `get_state(viewpoint=decision.player_id)` for a fully fair,
-  fully blind agent.
+- The ref-based methods also work in the constrained action space.
+- Combine with `get_state(viewpoint=decision.player_id)` for a fully fair
+  agent in the unconstrained action space.
 
 ### Agent loop
 
