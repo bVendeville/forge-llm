@@ -65,7 +65,13 @@ jobs:
         with:
           python-version: '3.12'
       - name: Build Forge (forge-gui and its modules)
-        run: mvn -B -q -pl forge-gui -am install -DskipTests -Dcheckstyle.skip=true
+        # retried: Maven Central downloads fail transiently on hosted runners
+        run: |
+          for i in 1 2 3; do
+            mvn -B -q -pl forge-gui -am install -DskipTests -Dcheckstyle.skip=true && exit 0
+            echo "build attempt $i failed, retrying"; sleep 30
+          done
+          exit 1
       - name: Install JPype
         run: pip install jpype1
       - name: Play Forge AI vs Forge AI
