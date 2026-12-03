@@ -56,6 +56,7 @@ if __package__ in (None, ""):
 
 from .puzzles import PuzzleGame, PuzzleInfo, list_puzzles, PRESETS, DIFFICULTY_ORDER
 from .llm_agent import LLMAgent
+from .action_space import normalize_action_space
 
 
 class _Abort(Exception):
@@ -69,7 +70,8 @@ class _Abort(Exception):
 
 @dataclass
 class PuzzleRunConfig:
-    blind: bool = False                 # hide legal options (propose-and-be-corrected)
+    action_space: Optional[str] = None  # "constrained" (default; legal moves listed) | "unconstrained"
+    blind: Optional[bool] = None        # deprecated alias: True = "unconstrained"
     mana: str = "auto"                  # "auto" | "ask"
     max_rejections: int = 20            # rejections on ONE decision before "stuck"
     max_calls: int = 300                # agent calls per puzzle before "decision_cap"
@@ -77,6 +79,12 @@ class PuzzleRunConfig:
     log_prompts: bool = True            # store full prompts in decisions/*.jsonl
     include_log: bool = True            # recent game-log lines in the prompt
     oracle: bool = True                 # oracle-text appendix in the prompt
+
+
+    def __post_init__(self):
+        self.action_space = normalize_action_space(self.action_space, self.blind)
+        # kept in sync (and written to run.json) for readers of older logs
+        self.blind = self.action_space == "unconstrained"
 
 
 @dataclass
@@ -172,6 +180,8 @@ def run_puzzle(pz: PuzzleInfo,
     t0 = time.time()
     res = {"puzzle_id": pz.id, "name": pz.name, "goal": pz.goal, "turns": pz.turns,
            "difficulty": pz.difficulty, "human_control": pz.human_control}
+    if complete is not None or agent_factory is not None:
+        res["action_space"] = cfg.action_space
     game = None
     rec = None
     fh = None
@@ -183,8 +193,7 @@ def run_puzzle(pz: PuzzleInfo,
                 raise _Abort("timeout", f"Forge AI did not finish within {cfg.timeout_s:.0f}s")
         else:
             game.start_puzzle(pz, solver="python")
-            if cfg.blind:
-                game.set_blind_mode(True)
+            game.set_action_space(cfg.action_space)
             if cfg.mana != "auto":
                 game.set_mana_mode(cfg.mana)
             ref: list = []
@@ -356,7 +365,11 @@ def main(argv=None):
 
     rc = ap.add_argument_group("run settings")
     rc.add_argument("--out", required=True, help="output folder")
-    rc.add_argument("--blind", action="store_true", help="hide legal options")
+    rc.add_argument("--action-space", default=None, choices=["constrained", "unconstrained"],
+                    help="constrained (default): legal moves listed; unconstrained: "
+                         "moves hidden, proposed by id/name and corrected")
+    rc.add_argument("--blind", action="store_true",
+                    help="deprecated alias of --action-space unconstrained")
     rc.add_argument("--mana", default="auto", choices=["auto", "ask"])
     rc.add_argument("--max-rejections", type=int, default=20,
                     help="rejections on one decision before the puzzle counts as 'stuck'")
@@ -375,7 +388,9 @@ def main(argv=None):
 
     from . import boot
     boot()
-    cfg = PuzzleRunConfig(blind=args.blind, mana=args.mana,
+    cfg = PuzzleRunConfig(action_space=normalize_action_space(
+                              args.action_space, True if args.blind else None),
+                          mana=args.mana,
                           max_rejections=args.max_rejections, max_calls=args.max_calls,
                           timeout_s=args.timeout, log_prompts=not args.no_prompts)
     complete = make_complete(args)

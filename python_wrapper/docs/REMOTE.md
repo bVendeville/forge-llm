@@ -29,7 +29,7 @@ Everything you know from local play crosses the wire unchanged:
   `rejection_reason` filled in and `attempt` incremented;
 - **hidden information** stays hidden (the shipped prompt/state is the deciding
   player's legal view);
-- **blind mode** and the **auto/ask mana** toggle work remotely.
+- both **action spaces** (constrained / unconstrained) and the **auto/ask mana** toggle work remotely.
 
 ---
 
@@ -125,7 +125,7 @@ Tell Claude, for example:
 
 Claude sees exactly what a seated player may legally see; every tool result
 contains the next decision and, when an answer was invalid, the reason it was
-rejected. Add `"blind": true` to `new_game` to hide the legal options.
+rejected. Add `"action_space": "unconstrained"` to `new_game` to hide the legal options (the older `"blind": true` is still accepted).
 
 **Stop:** Ctrl-C the server on the HOST. (`new_game` can also simply be called
 again — one game exists at a time.)
@@ -198,7 +198,7 @@ def complete(prompt: str) -> str:                  # any provider
     return msg.content[0].text
 
 game = RemoteForgeGame("http://HOST:8736", token="S3CRET")
-game.new_game("burn", "bears", opponent="ai")      # add blind=True to test rules knowledge
+game.new_game("burn", "bears", opponent="ai")      # add action_space="unconstrained" to test rules knowledge
 winner = game.play(LLMAgent(complete, on_exchange=lambda p, r: print(">>", r)))
 print("winner:", winner, "| engine error:", game.get_error())
 ```
@@ -216,7 +216,8 @@ cannot tell local and remote games apart.
 | `deck` | string | `"burn"` | Your deck: a preset name or a decklist (format below). |
 | `opponent_deck` | string | `"bears"` | The opponent's deck, same format. |
 | `opponent` | `"ai"` \| `"self"` | `"ai"` | `"ai"`: Forge's AI plays seat 2. `"self"`: **you answer both seats** through the same connection (self-play). |
-| `blind` | bool | `false` | Hide the legal options; propose by card id/name; illegal proposals are rejected with an explanation. |
+| `action_space` | string | `"constrained"` | `"unconstrained"` hides the legal options; propose by card id/name; illegal proposals are rejected with an explanation. |
+| `blind` | bool | `false` | **Deprecated** alias: `true` = `"action_space": "unconstrained"`. |
 | `mana_mode` | `"auto"` \| `"ask"` | `"auto"` | `"auto"`: engine taps mana. `"ask"`: each payment surfaces a `pay_mana` decision (option 0 = Auto). |
 | `your_name` / `opponent_name` | string | `"Remote"` / `"Opponent"` | Display names (also used as refs, e.g. targeting a player by name). |
 
@@ -285,7 +286,7 @@ Field meanings:
   (`null` = draw).
 - `decision.type` — one of the `DecisionType` values documented in
   [API.md](API.md) (`priority`, `target`, `declare_attackers`, ...).
-- `decision.options` — the legal choices. **Empty in blind mode** (except
+- `decision.options` — the legal choices. **Empty in the unconstrained action space** (except
   reveal-type decisions like scry, whose cards you are entitled to see).
 - `decision.rejection_reason` / `attempt` — non-empty when your previous
   answer to this same decision was invalid. The engine did not advance.
@@ -298,13 +299,13 @@ Field meanings:
 
 | `kind` | JSON body (literal examples) | Use for |
 |---|---|---|
-| `select` | `{"kind":"select","indices":[1]}` | choosing options **by index** (assisted mode) |
+| `select` | `{"kind":"select","indices":[1]}` | choosing options **by index** (constrained action space) |
 | `pairs` | `{"kind":"pairs","pairs":[[0,1],[2,1]]}` | combat / amounts by index pairs |
 | `number` | `{"kind":"number","n":3}` | `choose_number` (e.g. X) |
 | `text` | `{"kind":"text","text":"Forest"}` | naming a card |
 | `flag` | `{"kind":"flag","value":true}` | yes/no, keep/mulligan |
 | `pass` | `{"kind":"pass"}` | pass priority / decline / cancel a cast |
-| `play` | `{"kind":"play","ref":"Lightning Bolt"}` or `{"kind":"play","ref":42}` | priority, **by card name or id** (required in blind mode) |
+| `play` | `{"kind":"play","ref":"Lightning Bolt"}` or `{"kind":"play","ref":42}` | priority, **by card name or id** (required in the unconstrained action space) |
 | `choice` | `{"kind":"choice","refs":["Opponent"]}` | any selection **by name/id** |
 | `pairs_ref` | `{"kind":"pairs_ref","pairs":[[42,"Opponent"]]}` | combat by name/id (`[attacker, defender]`); amounts: `[option, amount]` |
 | `reject` | `{"kind":"reject","reason":"could not parse the model reply"}` | orchestrator-side rejection: re-presents the same decision with your reason attached |
@@ -325,7 +326,7 @@ curl -s -X POST http://HOST:8736/answer \
 | Capability | Status |
 |---|---|
 | Full games, HOST-refereed, PLAYER-decided | ✅ tested end-to-end over real sockets |
-| Assisted and blind mode remotely | ✅ (blind: options stripped on the wire) |
+| Constrained and unconstrained action space remotely | ✅ (unconstrained: options stripped on the wire) |
 | Rejections with reasons crossing the wire | ✅ (incl. orchestrator `reject`) |
 | `LLMAgent` unchanged between local and remote | ✅ |
 | Hidden information (fair prompts/states) | ✅ |

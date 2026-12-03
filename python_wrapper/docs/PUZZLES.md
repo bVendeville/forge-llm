@@ -171,7 +171,7 @@ Other backends: `--backend ollama --model gemma3`, `--backend transformers
 | `--model`, `--base-url`, `--api-key` | | backend settings |
 | `--temperature` | `0.0` | sampling temperature (0 = greedy, reproducible) |
 | `--max-tokens` | `1024` | reply length; raise it for reasoning models |
-| `--blind` | off | hide the legal options (propose-and-be-corrected mode) |
+| `--action-space` | `constrained` | `unconstrained` hides the legal moves (propose and be corrected); `--blind` is the deprecated alias |
 | `--mana` | `auto` | `ask` = the model also chooses which lands to tap |
 | `--max-rejections` | `20` | rejected answers on **one** decision before the puzzle is scored `stuck` |
 | `--max-calls` | `300` | model calls per puzzle before `decision_cap` |
@@ -198,6 +198,7 @@ The run **resumes**: re-running with the same `--out` skips puzzles already in
 | field | meaning |
 |---|---|
 | `puzzle_id`, `name`, `goal`, `turns`, `difficulty`, `human_control` | puzzle metadata |
+| `action_space` | `constrained` or `unconstrained` (LLM runs only; also in `run.json` → `config`, next to the deprecated `blind` boolean) |
 | `status` | `solved`, `failed` (game over, solver did not win), `stuck`, `decision_cap`, `timeout`, `error` |
 | `solved` | `status == "solved"` |
 | `n_calls` | model calls, including re-asks after a rejection |
@@ -242,8 +243,9 @@ than play. The same rule is in the Java remote seat (`RemoteSeat`).
   the headline number. Report it with a binomial confidence interval (Wilson):
   on 345 puzzles the 95 % half-width is up to about ±5 points.
 - **Rejection rate** = rejections / calls: how often the model proposes an
-  illegal or unparsable move. In assisted mode this mostly measures format and
-  affordability errors; in `--blind` mode it measures rules knowledge.
+  illegal or unparsable move. In the constrained action space this mostly
+  measures format and affordability errors; in the unconstrained one it
+  measures rules knowledge.
 - `stuck` / `decision_cap` / `timeout` count as **not solved**. They are kept
   apart in `by_status` so that "could not follow the protocol" is not confused
   with "played legally but lost".
@@ -279,7 +281,7 @@ def complete(prompt: str) -> str:          # any LLM call
     ...
 
 summary = run_batch(puzzles, complete, Path("runs/my_model"),
-                    PuzzleRunConfig(max_rejections=20, blind=False))
+                    PuzzleRunConfig(max_rejections=20, action_space="constrained"))
 print(summary["overall"])
 
 # One puzzle, with its decision log
@@ -293,7 +295,7 @@ custom agent (anything callable as `agent(game, decision)`, like the agents of
 ## 4. One puzzle by hand (`PuzzleGame`)
 
 `PuzzleGame` is a `ForgeGame`, so everything from the main guide works
-(`current_decision`, `respond_*`, `get_state(viewpoint=...)`, blind mode, mana
+(`current_decision`, `respond_*`, `get_state(viewpoint=...)`, action space, mana
 mode, `play(agent)`).
 
 ```python
@@ -332,7 +334,7 @@ has two extra tools:
 
 - `list_puzzles(preset="win-this-turn", difficulty="", limit=50, offset=0)` →
   one line per puzzle: `id | difficulty | name`;
-- `new_puzzle(puzzle_id, blind=False, mana_mode="auto")` → starts the puzzle
+- `new_puzzle(puzzle_id, action_space="constrained", mana_mode="auto")` → starts the puzzle
   with the MCP client as the solver against the Forge AI.
 
 Every tool result then starts with the puzzle statement, and the game-over
@@ -342,7 +344,7 @@ message says `Puzzle solved: yes/no`. Answer with the usual tools
 ## 6. Baselines
 
 First numbers (2026-12-03, Forge 2.0.17-SNAPSHOT, `win-this-turn` preset,
-assisted mode, auto mana):
+constrained action space, auto mana):
 
 | solver | puzzles | solved | notes |
 |---|---|---|---|

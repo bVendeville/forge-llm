@@ -239,7 +239,7 @@ class PuzzleGame(ForgeGame):
     A :class:`~python_wrapper.ForgeGame` started from a Forge puzzle.
 
     Use it exactly like a normal game (``play``, ``current_decision``,
-    ``respond_*``, ``get_state(viewpoint=...)``, blind mode, mana mode...).
+    ``respond_*``, ``get_state(viewpoint=...)``, action space, mana mode...).
     """
 
     SOLVER_SEAT = 0
