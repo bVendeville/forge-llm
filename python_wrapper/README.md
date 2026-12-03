@@ -75,6 +75,7 @@ print("winner:", game.winner_name)
 | **[Playing with an LLM](docs/LLM.md)** | The prose renderer, the `LLMAgent`, and the **MCP server** (setup for Claude Code / Claude Desktop). |
 | **[Remote play](docs/REMOTE.md)** | Host a game on one machine, play it from another: MCP-over-HTTP for Claude, or the plain HTTP protocol + `RemoteForgeGame` (no JVM needed on the player machine). |
 | **[Human vs LLM](docs/HUMAN_VS_LLM.md)** | **You on the real desktop client, the LLM as your opponent**: launch the GUI with `-Dllm.port=...` and the "AI" seat is served to a remote `LLMAgent`. |
+| **[Evaluation harness](docs/EVAL.md)** | Seeded, reproducible deals; the precon deck sets; running and reading the Forge AI vs Forge AI baseline. |
 | **[Extending](docs/EXTENDING.md)** | Decision-coverage matrix and a worked example of routing a new decision to Python. |
 | **[Troubleshooting](docs/TROUBLESHOOTING.md)** | Common errors and fixes. |
 | **[demo.ipynb](demo.ipynb)** | A runnable, 22-cell tutorial notebook. |
