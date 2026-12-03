@@ -40,6 +40,10 @@ public class GameBridge {
     private final Game game;
     private final DecisionChannel channel;
 
+    /** Optional hook run by the engine right before the first turn (used by
+     *  {@link PuzzleBridge} to apply a puzzle's board state). */
+    private Runnable startGameHook = null;
+
     private Thread gameThread;
     private volatile boolean started = false;
     private volatile Throwable error = null;
@@ -86,6 +90,13 @@ public class GameBridge {
         return new GameBridge(match, game, channel);
     }
 
+    /** Package-private factory for other bridge entry points (e.g. puzzles). */
+    static GameBridge wrap(Match match, Game game, DecisionChannel channel, Runnable startGameHook) {
+        final GameBridge b = new GameBridge(match, game, channel);
+        b.startGameHook = startGameHook;
+        return b;
+    }
+
     /** Starts the game on a background daemon thread. Returns immediately. */
     public synchronized void start() {
         if (started) {
@@ -95,7 +106,7 @@ public class GameBridge {
         gameThread = new Thread(new Runnable() {
             @Override public void run() {
                 try {
-                    match.startGame(game);
+                    match.startGame(game, startGameHook);
                 } catch (final Throwable t) {
                     error = t;
                     t.printStackTrace();

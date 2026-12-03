@@ -65,6 +65,10 @@ print("winner:", game.winner_name)
   card reference), a provider-agnostic `LLMAgent`, and an **MCP server**
   (`python -m python_wrapper.mcp_server`) so Claude Code/Desktop can play
   directly — assisted or blind. See [docs/LLM.md](docs/LLM.md).
+- **Puzzle evaluation track** — Forge's 345 bundled "win this turn" puzzles
+  (fixed boards, no randomness) as a benchmark: `PuzzleGame` loads one into a
+  refereed game, `python -m python_wrapper.eval_puzzles` scores a model on all
+  of them with per-decision JSONL logs. See [docs/PUZZLES.md](docs/PUZZLES.md).
 
 ## Documentation
 
@@ -75,6 +79,7 @@ print("winner:", game.winner_name)
 | **[Playing with an LLM](docs/LLM.md)** | The prose renderer, the `LLMAgent`, and the **MCP server** (setup for Claude Code / Claude Desktop). |
 | **[Remote play](docs/REMOTE.md)** | Host a game on one machine, play it from another: MCP-over-HTTP for Claude, or the plain HTTP protocol + `RemoteForgeGame` (no JVM needed on the player machine). |
 | **[Human vs LLM](docs/HUMAN_VS_LLM.md)** | **You on the real desktop client, the LLM as your opponent**: launch the GUI with `-Dllm.port=...` and the "AI" seat is served to a remote `LLMAgent`. |
+| **[Puzzle evaluation](docs/PUZZLES.md)** | Forge's "win this turn" puzzles as an LLM benchmark: how they are run and refereed, the `eval_puzzles` CLI, output files and metrics, baselines. |
 | **[Extending](docs/EXTENDING.md)** | Decision-coverage matrix and a worked example of routing a new decision to Python. |
 | **[Troubleshooting](docs/TROUBLESHOOTING.md)** | Common errors and fixes. |
 | **[demo.ipynb](demo.ipynb)** | A runnable, 22-cell tutorial notebook. |
@@ -129,6 +134,9 @@ python_wrapper/
 ├── decisions.py         Decision / DecisionOption / DecisionType
 ├── actions.py           Action
 ├── game_state.py        observation dataclasses
+├── puzzles.py           Forge puzzles: list/parse .pzl files, PuzzleGame
+├── eval_puzzles.py      puzzle benchmark runner (CLI) + JSONL logging
+├── test_puzzles.py      puzzle-track tests (fake models)
 ├── example.py           runnable examples
 ├── test_play.py         end-to-end test
 └── demo.ipynb           tutorial notebook
@@ -162,6 +170,9 @@ forge-gui/src/main/java/forge/python/    ← the Java bridge
 - [x] **Human vs LLM on the real client** — desktop GUI with
       `-Dllm.port=...`: the lobby's AI seat is played by a remote LLM —
       [docs/HUMAN_VS_LLM.md](docs/HUMAN_VS_LLM.md)
+- [x] **Puzzle evaluation track** — Forge's "win this turn" puzzles as a
+      deterministic benchmark with solve rate / illegal-answer logging —
+      [docs/PUZZLES.md](docs/PUZZLES.md)
 
 ## License
 
