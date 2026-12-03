@@ -159,8 +159,11 @@ Practical tips for small local models:
 - Invalid replies are safe — the engine rejects with a reason and re-asks.
   Small models sometimes loop on the same wrong phrasing; enable the
   orchestrator-side stuck-guard: `LLMAgent(complete, max_attempts=8)` resolves
-  a decision deterministically (pass, or the first listed option) after that
-  many rejections. Common synonyms (`keep`, `cast`, `attack`, `select`, ...)
+  a decision deterministically (pass, or the first legal option) after that
+  many rejections. The fallback reads the engine's full option list even in
+  the unconstrained action space (it is the orchestrator, not the player). If
+  five fallbacks in a row are still rejected it raises `StuckDecisionError`
+  rather than looping. Common synonyms (`keep`, `cast`, `attack`, `select`, ...)
   are already accepted by the parser. Still cap games with
   `play(agent, max_decisions=...)`.
 - Tight context windows: `LLMAgent(complete, include_log=False, oracle=False)`

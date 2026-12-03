@@ -178,6 +178,7 @@ Other backends: `--backend ollama --model gemma3`, `--backend transformers
 | `--timeout` | `1800` | seconds per puzzle before `timeout` |
 | `--no-prompts` | off | don't store the full prompts in the decision logs (smaller files) |
 | `--no-resume` | off | start over instead of skipping finished puzzles |
+| `--workers` | `1` | puzzles played at the same time, one thread each in one JVM. With vLLM, 8 to 16 keeps the GPU busy; `results.jsonl` is then written in completion order |
 
 The run **resumes**: re-running with the same `--out` skips puzzles already in
 `results.jsonl`, so an interrupted run (or a crashed server) costs nothing.
@@ -257,7 +258,13 @@ To compare two models on the same puzzles, use a paired test on the per-puzzle
 
 - The starting position is fixed and no card is drawn at random.
 - With `--temperature 0`, a model served by vLLM is close to deterministic
-  (GPU batching can still flip rare ties).
+  when requests are sent one at a time. With `--workers > 1` the server
+  batches requests from different puzzles together, and the batch shape
+  changes the floating-point arithmetic, so a replay is **not** answer-for-answer
+  identical: ties flip more often and a puzzle's decision log can diverge from
+  an earlier run. Results stay valid (each answer is still the model's greedy
+  answer to that prompt); treat parallel runs as samples, like the Forge AI's
+  own randomness below.
 - The opponent is the Forge AI, which uses some randomness in its own choices
   (blocks, responses). On most "win this turn" puzzles the opponent has few or
   no decisions, but a line that only works if the AI blocks badly can succeed

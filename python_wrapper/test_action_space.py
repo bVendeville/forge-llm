@@ -109,8 +109,57 @@ def test_eval_config():
     check(c.blind is True, "blind field kept in sync for old log readers")
 
 
+def test_stuck_guard_unconstrained():
+    """The stuck-guard must pick from the engine's real options even when the
+    agent-facing decision is redacted (regression: discard-to-hand-size in the
+    unconstrained space looped pass -> reject until play() gave up, which was
+    then logged as a draw)."""
+    print("stuck-guard in the unconstrained action space")
+    import dataclasses
+    from python_wrapper.decisions import Decision, DecisionOption
+    from python_wrapper.llm_agent import LLMAgent, StuckDecisionError, _ref
+
+    opts = [DecisionOption(0, "Mountain", "card", 36, "Hand"),
+            DecisionOption(1, "Shock", "card", 50, "Hand")]
+    raw = Decision(DecisionType.CHOOSE_CARDS, 0, "Discard down to maximum hand size",
+                   1, 1, False, options=opts)
+
+    class FakeGame:
+        is_unconstrained = True
+        _decision = raw
+
+        def __init__(self):
+            self.calls = []
+
+        def respond_choice(self, *refs):
+            self.calls.append(("choice", refs))
+
+        def respond_pass(self):
+            self.calls.append(("pass", ()))
+
+    g = FakeGame()
+    agent = LLMAgent(lambda p: "ACTION: pass", max_attempts=3)
+    agent(g, dataclasses.replace(raw, options=[], attempt=3))
+    check(g.calls == [("choice", (36,))], f"fallback discards a real card, got {g.calls}")
+    try:
+        agent(g, dataclasses.replace(raw, options=[], attempt=3 + 5))
+        check(False, "endless fallback should raise")
+    except StuckDecisionError:
+        check(True, "gives up with StuckDecisionError instead of looping")
+    dmg = Decision(DecisionType.ASSIGN_DAMAGE, 0, "Assign 2 combat damage", 2, 2, False,
+                   options=[DecisionOption(0, "Grizzly Bears", "card", 55, "Battlefield")])
+    g2 = FakeGame()
+    g2._decision = dmg
+    g2.respond_pairs_ref = lambda pairs: g2.calls.append(("pairs", tuple(pairs)))
+    agent(g2, dataclasses.replace(dmg, options=[], attempt=3))
+    check(g2.calls == [("pairs", ((55, 2),))], f"damage fallback assigns it all, got {g2.calls}")
+    check(_ref("Mountain[id 36]") == 36 and _ref("Shock [ID 50]") == 50,
+          "echoed '<name> [id N]' labels parse as the id")
+
+
 if __name__ == "__main__":
     test_normalize()
+    test_stuck_guard_unconstrained()
     boot()
     test_game_api()
     test_mcp_and_remote()

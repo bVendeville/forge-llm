@@ -29,6 +29,7 @@ Example with the Anthropic SDK::
         return msg.content[0].text
 """
 
+import dataclasses
 import re
 from typing import Callable, Optional, Tuple, List, Union
 
@@ -89,6 +90,11 @@ def parse_action(reply: str) -> Optional[Tuple[str, str]]:
 
 def _ref(token: str) -> Ref:
     token = token.strip().strip('"\'')
+    # The prompt renders objects as "Name [id 36]"; models often echo that
+    # whole label back ("Mountain [id 36]", "Mountain[id 36]"): use the id.
+    m = re.search(r"\[\s*id\s*(-?\d+)\s*\]", token, re.IGNORECASE)
+    if m:
+        return int(m.group(1))
     return int(token) if re.fullmatch(r"-?\d+", token) else token
 
 
@@ -108,6 +114,15 @@ def _split_pairs(rest: str) -> Optional[List[Tuple[Ref, Ref]]]:
             return None
         pairs.append((_ref(m[0]), _ref(m[1])))
     return pairs or None
+
+
+#: How many stuck-guard fallbacks are tried before giving up on a decision.
+_RECOVERY_TRIES = 5
+
+
+class StuckDecisionError(RuntimeError):
+    """Raised by the stuck-guard when even its deterministic fallback answers
+    are rejected, instead of looping without end."""
 
 
 class LLMAgent:
@@ -161,10 +176,31 @@ class LLMAgent:
     # -- stuck-guard recovery (deterministic, orchestrator-side) ---------
 
     def _recover(self, game, d: Decision) -> None:
+        # The stuck-guard is the orchestrator, not the player: it reads the
+        # engine's unredacted decision. In the unconstrained action space the
+        # agent-facing decision has its options hidden, so falling back on it
+        # left mandatory choices (e.g. discard to hand size) with nothing to
+        # pick and an endless pass -> reject loop.
+        if d.attempt >= self.max_attempts + _RECOVERY_TRIES:
+            raise StuckDecisionError(
+                f"'{d.type.value}' decision still rejected after "
+                f"{d.attempt} attempts, including {_RECOVERY_TRIES} stuck-guard "
+                f"fallbacks (last reason: {d.rejection_reason!r})")
+        raw = getattr(game, "_decision", None) or d
+        d = dataclasses.replace(d, options=raw.options,
+                                extra_options=raw.extra_options,
+                                min=raw.min, optional=raw.optional)
         t = d.type
         try:
             if t == DecisionType.CHOOSE_NUMBER:
                 game.respond_number(d.min)
+                return
+            if t in (DecisionType.ASSIGN_DAMAGE, DecisionType.DIVIDE_SHIELD,
+                     DecisionType.MANA_COMBO) and d.options:
+                # (option, amount) pairs summing to a fixed total: all to the first
+                o = d.options[0]
+                game.respond_pairs_ref([(o.game_id if o.game_id >= 0 else o.label,
+                                         max(d.max, d.min, 1))])
                 return
             if d.options and t != DecisionType.PRIORITY and not d.is_combat:
                 unconstrained = bool(getattr(game, "is_unconstrained",

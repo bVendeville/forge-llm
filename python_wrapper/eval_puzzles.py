@@ -44,8 +44,10 @@ import os
 import subprocess
 import sys
 import time
+import threading
 import traceback
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
@@ -298,8 +300,14 @@ def make_complete(args) -> Optional[Callable[[str], str]]:
 
 def run_batch(puzzles: List[PuzzleInfo], complete: Optional[Callable[[str], str]],
               out_dir: Path, cfg: PuzzleRunConfig, meta: Optional[dict] = None,
-              resume: bool = True, verbose: bool = True) -> dict:
-    """Run many puzzles, appending to ``out_dir/results.jsonl``; returns the summary."""
+              resume: bool = True, verbose: bool = True, workers: int = 1) -> dict:
+    """Run many puzzles, appending to ``out_dir/results.jsonl``; returns the summary.
+
+    ``workers > 1`` plays that many puzzles at the same time in this JVM, one
+    Python thread each (all sharing ``complete``, which must be thread-safe, as
+    :func:`local_llm.openai_compat_complete` is). results.jsonl is then in
+    completion order, not puzzle order; summary.json is unaffected.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     res_path = out_dir / "results.jsonl"
     done: Dict[str, dict] = {}
@@ -321,22 +329,33 @@ def run_batch(puzzles: List[PuzzleInfo], complete: Optional[Callable[[str], str]
     run_meta["forge_jars"] = [os.path.basename(j) for j in ForgeBridge.find_forge_jars()]
     (out_dir / "run.json").write_text(json.dumps(run_meta, indent=2, default=str))
 
+    todo = [(i, pz) for i, pz in enumerate(puzzles, 1) if pz.id not in done]
+    lock = threading.Lock()
+
     with open(res_path, "a", encoding="utf-8") as fh:
-        for i, pz in enumerate(puzzles, 1):
-            if pz.id in done:
-                continue
+        def one(item) -> None:
+            i, pz = item
             dpath = out_dir / "decisions" / f"{pz.id}.jsonl" if complete is not None else None
             r = run_puzzle(pz, complete, cfg, decisions_path=dpath)
-            done[pz.id] = r
-            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
-            fh.flush()
-            if verbose:
-                extra = ""
-                if "n_calls" in r:
-                    extra = f" calls={r['n_calls']} rejected={r['n_rejections']}"
-                print(f"[{i}/{len(puzzles)}] {pz.id:<14} {pz.difficulty:<9} "
-                      f"{r['status']:<12} {r['wall_s']:>6.1f}s{extra}"
-                      + (f"  ({r['error'][:80]})" if r.get("error") else ""), flush=True)
+            with lock:
+                done[pz.id] = r
+                fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+                fh.flush()
+                if verbose:
+                    extra = ""
+                    if "n_calls" in r:
+                        extra = f" calls={r['n_calls']} rejected={r['n_rejections']}"
+                    print(f"[{i}/{len(puzzles)}] {pz.id:<14} {pz.difficulty:<9} "
+                          f"{r['status']:<12} {r['wall_s']:>6.1f}s{extra}"
+                          + (f"  ({r['error'][:80]})" if r.get("error") else ""), flush=True)
+
+        if workers <= 1:
+            for item in todo:
+                one(item)
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                for f in [pool.submit(one, item) for item in todo]:
+                    f.result()
     results = [done[p.id] for p in puzzles if p.id in done]
     summary = summarize(results)
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2))
@@ -377,6 +396,9 @@ def main(argv=None):
     rc.add_argument("--timeout", type=float, default=1800.0, help="seconds per puzzle")
     rc.add_argument("--no-prompts", action="store_true", help="don't store prompts in the logs")
     rc.add_argument("--no-resume", action="store_true")
+    rc.add_argument("--workers", type=int, default=1,
+                    help="puzzles played at the same time (one thread each, one JVM); "
+                         "with vLLM, 8-16 keeps the GPU busy")
     args = ap.parse_args(argv)
 
     puzzles = list_puzzles(directory=args.puzzle_dir, preset=args.preset,
@@ -396,7 +418,7 @@ def main(argv=None):
     complete = make_complete(args)
     meta = {k: v for k, v in vars(args).items() if k != "api_key"}
     summary = run_batch(puzzles, complete, Path(args.out), cfg, meta=meta,
-                        resume=not args.no_resume)
+                        resume=not args.no_resume, workers=args.workers)
     print(json.dumps(summary, indent=2))
 
 
