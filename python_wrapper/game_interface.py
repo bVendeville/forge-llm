@@ -139,6 +139,8 @@ class ForgeGame:
         self._java_game = None
         self._decision: Optional[Decision] = None
         self._decision_seq: int = 0
+        #: True when the last play() returned because max_decisions ran out.
+        self.decision_cap_reached: bool = False
         self._player_names: List[str] = []
         # Unconstrained action space ("propose and be corrected"): options
         # hidden, answers by ref. False = constrained (options listed).
@@ -614,7 +616,9 @@ class ForgeGame:
         It is the agent/orchestrator's job to react (fix the answer, log,
         escalate, abandon).
 
-        Returns the winner's name (or None for a draw).
+        Returns the winner's name, or None for a draw *or* when
+        ``max_decisions`` ran out first; :attr:`decision_cap_reached` tells
+        the two apart.
         """
         steps = 0
         while self._decision is not None and steps < max_decisions:
@@ -627,6 +631,9 @@ class ForgeGame:
                     "Agent returned without answering the decision -- call a "
                     "respond_*/take_action/declare_* method exactly once.")
             steps += 1
+        # A cap reached with the game still running is not a draw: flag it so
+        # callers can tell the two apart (winner_name is None in both cases).
+        self.decision_cap_reached = self._decision is not None
         return self.winner_name
 
     # ---- internals -------------------------------------------------------

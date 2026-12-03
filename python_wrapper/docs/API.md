@@ -181,7 +181,9 @@ Notes:
 Run to completion, calling `agent(game, decision)` at each decision. The agent
 **must** answer exactly once per call (via any `respond_*` / `take_action` /
 `declare_*`); if it returns without answering, a `RuntimeError` is raised.
-Returns the winner's name (or `None` for a draw).
+Returns the winner's name, or `None` for a draw **or** when `max_decisions` ran
+out with the game still running; `game.decision_cap_reached` is `True` in the
+second case, so a capped game is never mistaken for a draw.
 
 ```python
 def agent(game, decision):

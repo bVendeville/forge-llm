@@ -28,7 +28,7 @@ from .game_state import GameState, PlayerState, CardState, ZoneState, Phase, Zon
 from .decisions import Decision, DecisionOption, DecisionType
 from .actions import Action
 from .render import render_state, render_decision, render_log, build_prompt
-from .llm_agent import LLMAgent, parse_action
+from .llm_agent import LLMAgent, StuckDecisionError, parse_action
 from .remote_client import RemoteForgeGame
 
 __version__ = "0.3.0"
@@ -56,6 +56,7 @@ __all__ = [
     "render_log",
     "build_prompt",
     "LLMAgent",
+    "StuckDecisionError",
     "parse_action",
     "RemoteForgeGame",
 ]
