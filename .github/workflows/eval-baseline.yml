@@ -92,6 +92,8 @@ jobs:
     needs: play
     if: ${{ always() }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # commits the merged results back to the branch
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -107,7 +109,19 @@ jobs:
             cat "$f" >> "results/ai_baseline_${rot}.jsonl"
           done
           python3 -m python_wrapper.eval.summarize results/*.jsonl > results/SUMMARY.md
+          cat results/SUMMARY.md
           cat results/SUMMARY.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Commit results to the branch
+        if: ${{ github.ref_type == 'branch' }}
+        run: |
+          for f in results/ai_baseline_*.jsonl; do sort -u "$f" -o "eval_runs/$(basename "$f")"; done
+          cp results/SUMMARY.md eval_runs/SUMMARY.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add eval_runs/ai_baseline_*.jsonl eval_runs/SUMMARY.md
+          git commit -m "Eval AI baseline results (run ${{ github.run_id }})" || exit 0
+          for i in 1 2 3; do git pull --rebase -q origin "${{ github.ref_name }}" && git push -q origin "HEAD:${{ github.ref_name }}" && exit 0; sleep 5; done
+          exit 1
       - uses: actions/upload-artifact@v7
         with:
           name: ai-baseline-results
