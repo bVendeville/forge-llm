@@ -108,3 +108,6 @@ forge-gui-ios/robovm.properties
 # iOS pipeline work dirs and JvmDowngrader cache
 /tmp/
 /.jvmdg/
+
+# Jupyter notebook intermediates
+.ipynb_checkpoints/
